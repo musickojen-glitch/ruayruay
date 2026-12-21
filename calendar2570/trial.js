@@ -58,6 +58,7 @@ function clueOf(x){
  for(let k=0;k<5;k++){let n=pool.length;d.push(pool.splice(seed%n,1)[0]);seed=Math.floor(seed/n)}
  return d
 }
+function thaiDayTheme(j){return [1,3,6,7].includes(j)}
 function card(canvas,image,j,x,recipient='',custom=''){
 if(!checkDay(x))throw Error('ข้อมูลวันไม่ตรงกัน')
 const c=canvas.getContext('2d'),ink=colors[j],gold='#be8840'
@@ -94,11 +95,13 @@ rect(811,649,80,2,gold)
 ;[...zh.day].forEach((ch,k)=>label(ch,731+84*k,69,'#fff2d9','CN',90,851))
 label('วัน'+week[x.w],527,73)
 c.save();c.shadowColor='#c49756';c.shadowOffsetY=6;c.shadowBlur=3
-c.font='700 410px Georgia,DejaVu Sans,serif'
-const mt=c.measureText(String(x.day)),top=mt.actualBoundingBoxAscent||310,bot=mt.actualBoundingBoxDescent||0
-const factor=Math.min(1,274/(top+bot))
+const useThai=thaiDayTheme(j),face=useThai?'RR':'Georgia'
+const numeral=useThai?String(x.day).replace(/[0-9]/g,d=>'๐๑๒๓๔๕๖๗๘๙'[d]):String(x.day)
+c.font='700 410px '+face+',DejaVu Sans,serif'
+const mt=c.measureText(numeral),top=mt.actualBoundingBoxAscent||310,bot=mt.actualBoundingBoxDescent||0
+const factor=Math.min(useThai?1.35:1,274/(top+bot))
 c.translate(500,700);c.scale(factor,factor)
-label(''+x.day,(top-bot)/2,410,grad(-137,274,[govt(x)||x.w===0?'#c12319':ink,govt(x)||x.w===0?'#a92317':ink,'#231809']),'Georgia',508,0);c.restore()
+label(numeral,(top-bot)/2,410,grad(-137,274,[govt(x)||x.w===0?'#c12319':ink,govt(x)||x.w===0?'#a92317':ink,'#231809']),face,500/factor,0);c.restore()
 label(months[x.month]+'  ๒๕๗๐',927,62)
 label(x.day+' '+months[x.month]+' ค.ศ. 2027   •   '+x.moon,985,36,'#614328','RR',830,500,400)
 label(x.chinese+(x.holy?'    •    วันพระ':''),1037,36,'#614328','RR',845,500,400)
@@ -126,7 +129,7 @@ function notify(s){$('msg').textContent=s;clearTimeout(timer);if(s&&!s.includes(
 function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open(KEY,1);r.onupgradeneeded=()=>r.result.createObjectStore('local');r.onerror=reject;r.onsuccess=()=>resolve(r.result)})}
 function tx(write){return new Promise((resolve,reject)=>{let tr=storeDB.transaction('local',write?'readwrite':'readonly'),s=tr.objectStore('local'),q=write?s.put(db,'book'):s.get('book');tr.oncomplete=()=>resolve(q.result);tr.onabort=reject;tr.onerror=reject})}
 async function save(){let r=++revision;if(!ready)return;try{if(!storeDB)throw Error();await tx(true);if(r===revision)$('mode').textContent=mode+' · เก็บในเครื่องแล้ว'}catch{notify('ยังไม่ได้บันทึก กรุณาสำรอง JSON ก่อนปิด')}}
-const mode=ids.length===7?'ทดลอง 7 ใบ • ยังไม่เปิดขาย':'ฉบับเจ้าของ • ยังไม่เปิดขาย'
+const mode=ids.length===7?'ทดลอง 7 ใบ • ฉบับเลขไทย':'ฉบับพรีเมียม • 365 วัน'
 function image(src){let im=new Image();im.src=src;return im}
 function choose(k,arr){arr.forEach((v,i)=>$(k).add(new Option(v,i)))}
 function readingView(){special();auspice();raffle();let k=+$('sign').value,x=calendar[idx];$('reading').textContent=reading(idx,k).join('\n');$('lucky').textContent='สีประจำวัน • '+['แดง','เหลือง','ชมพู','เขียว','ส้ม','ฟ้า','ม่วง'][x.w]+'   เลขเชิงสัญลักษณ์ • '+String(1+([...x.id.replaceAll('-','')].reduce((a,b)=>a+Number(b),0)-1)%9)}
@@ -266,7 +269,7 @@ function extras(){ $('night').onchange=auspice;
 }
 
 async function start(){extras();
- choose('theme',themes);choose('sign',[...zodiac.map(v=>'ราศี'+v),...week.map(v=>'เกิดวัน'+v),...animal.map(v=>'ปี'+v)])
+ choose('theme',themes.map((t,j)=>t+(thaiDayTheme(j)?' · ๑๒๓':'')));choose('sign',[...zodiac.map(v=>'ราศี'+v),...week.map(v=>'เกิดวัน'+v),...animal.map(v=>'ปี'+v)])
  $('dayPick').onchange=$('monthPick').onchange=pickDay; $('date').min=ids[0];$('date').max=ids.at(-1);$('birth').max=now();$('mode').textContent=mode
  artImages=['d.webp','b.webp'].map(image)
  await Promise.all([...artImages.map(v=>v.decode()),document.fonts.load('bold 36px RR'),document.fonts.load('36px RR'),document.fonts.load('bold 42px CN','初一'),sacred.decode()])
