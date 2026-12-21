@@ -599,21 +599,39 @@ async function lineQueue(env,kind,ref){
  SELECT ?,?,?,?,?,?,? WHERE ?='new' OR NOT EXISTS(SELECT 1 FROM rr_line WHERE kind='test' AND created>?)`)
  .bind(kind+':'+ref,kind,ref,nonce,uid(),t,t,kind,t-300000).run()
  if(!r.meta.changes)return false
- try{
-  const url='https://huakathi.com/api/rr-line-receipt'
-  const opts={method:'POST',headers:{'X-RR-Wake':nonce},redirect:'error',signal:AbortSignal.timeout(6000)}
-  const res=await (env.HUAKATI?env.HUAKATI.fetch(url,opts):fetch(url,opts))
-  if(res.status!==202)console.warn('RR LINE deferred')
- }catch{console.warn('RR LINE deferred')}
+ if(await lineWake(env,nonce)!==202)console.warn('RR LINE deferred')
  return true
+}
+async function lineWake(env,nonce){
+ const controller=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),12000)
+ try{
+  const url=hkOrigin+'/api/rr-line-receipt'
+  const opts={method:'POST',headers:{'X-RR-Wake':nonce,'Content-Type':'application/json'},body:'{}',redirect:'manual',signal:controller.signal}
+  return (await (env.HUAKATI?env.HUAKATI.fetch(url,opts):fetch(url,opts))).status
+ }catch{return 0}finally{clearTimeout(timer)}
+}
+async function lineProbe(env){
+ // Future next_at keeps this single-use connectivity check out of both dispatchers.
+ const db=env.DB,nonce=uid(),key='probe:'+nonce,t=now()
+ await lineSetup(db)
+ await db.prepare("INSERT INTO rr_line(job,kind,ref,nonce,retry_id,created,updated,next_at) VALUES(?,'probe','none',?,?,?,?,?)")
+ .bind(key,nonce,uid(),t,t,8640000000000000).run()
+ try{
+  const status=await lineWake(env,nonce)
+  const row=await db.prepare('SELECT nonce IS NULL ok FROM rr_line WHERE job=?').bind(key).first()
+  return json({connected:status===202&&!!row?.ok,status,ms:now()-t})
+ }finally{
+  await db.prepare("DELETE FROM rr_line WHERE kind='probe' AND (job=? OR created<?)").bind(key,t-60000).run()
+ }
 }
 async function lineStatus(db){
  await lineSetup(db)
  const [history,last,pending,backlog]=await db.batch([
- db.prepare('SELECT kind,state,updated,reason,remaining,tries FROM rr_line ORDER BY updated DESC LIMIT 20'),
+ db.prepare("SELECT kind,state,updated,reason,remaining,tries FROM rr_line WHERE kind<>'probe' ORDER BY updated DESC LIMIT 20"),
  db.prepare("SELECT max(updated) t FROM rr_line WHERE state='sent'"),
  db.prepare("SELECT count(*) n FROM rr_orders WHERE status='review' AND is_test=0"),
- db.prepare("SELECT count(*) n FROM rr_line WHERE state IN ('queued','sending','retry')")])
+ db.prepare("SELECT count(*) n FROM rr_line WHERE kind<>'probe' AND state IN ('queued','sending','retry')")])
  return json({history:history.results,last:last.results[0].t,pending:pending.results[0].n,backlog:backlog.results[0].n})
 }
 async function dispatch(request,env,headers,ctx) {
@@ -636,6 +654,11 @@ async function dispatch(request,env,headers,ctx) {
  if(path.startsWith('admin/')) {
   await admin(request,env);await limit(request,env,'admin',120);
   if(path==='admin/line'&&method==='GET')return lineStatus(env.DB)
+  if(path==='admin/line-probe'&&method==='POST'){
+   if(url.origin!=='https://ruayruay.huakathi.com')fail(403,'เฉพาะร้านจริง')
+   await limit(request,env,'line-probe',5)
+   return lineProbe(env)
+  }
   if(path==='admin/line-test'&&method==='POST'){
    if(url.origin!=='https://ruayruay.huakathi.com'||(await bodyJson(request)).confirm!==true)fail(403,'ต้องยืนยันการทดสอบ')
    if(!await lineQueue(env,'test',uid()))fail(429,'เว้นระยะทดสอบอย่างน้อย 5 นาที')

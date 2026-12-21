@@ -197,3 +197,12 @@ async function lineStart(){
   $('orderDetail').scrollIntoView()
  }
 }
+if($('lineProbe'))$('lineProbe').onclick=async()=>{
+ $('lineProbe').disabled=true
+ $('probeResult').textContent='กำลังตรวจการเชื่อมต่อ'
+ try{
+  const r=await post('line-probe',{})
+  $('probeResult').textContent=(r.connected?'🟢 เชื่อมต่อ Worker ได้ทันที':'🟡 ใช้คิวสำรอง')+' · HTTP '+r.status+' · '+r.ms+' ms'
+ }catch(e){$('probeResult').textContent=e.message}
+ finally{$('lineProbe').disabled=false}
+}
