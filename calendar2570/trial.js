@@ -44,6 +44,15 @@ function checkDay(x){
 }
 if(!calendar.every((v,i)=>checkDay(v)&&v.i===i))throw Error('วันที่ไม่ตรงกัน')
 
+const sacred=document.getElementById('holyIcon')
+function chineseInfo(x){
+ const [d,m]=x.chinese.match(/\d+/g).map(Number),n='〇一二三四五六七八九十'
+ const day=d<11?'初'+n[d]:d===20?'二十':d===30?'三十':(d<20?'十':'廿')+n[d%10]
+ const month=(m===1?'正':m<=10?n[m]:'十'+n[m-10])+'月'
+ return {day,month,weekday:'星期'+'日一二三四五六'[x.w]}
+}
+function govt(x){return '01-01 02-21 02-22 04-06 04-13 04-14 04-15 05-04 05-20 06-03 07-18 07-19 07-28 08-12 10-13 10-23 10-25 12-05 12-06 12-10 12-31'.split(' ').includes(x.id.slice(5))}
+function occasion(x){return (govt(x)?'หยุดราชการ • ':'')+x.event}
 function clueOf(x){
  let pool=[0,1,2,3,4,5,6,7,8,9],seed=(x.i*7919+2570)%30240,d=[]
  for(let k=0;k<5;k++){let n=pool.length;d.push(pool.splice(seed%n,1)[0]);seed=Math.floor(seed/n)}
@@ -72,14 +81,24 @@ function bloom(X,Y,R,n,angle,opacity){
  c.restore()}
 for(let xx of [37,963])for(let yy of [432,1325])bloom(xx,yy,35,8,.4,.95)
 bloom(500,742,288,16+x.i%19,x.i*.05,.13)
-for(let xx of [164,836]){bloom(xx,734,83,7+x.i%9,x.i/23,.8);bloom(xx,734,55,9+x.month,x.i/17,.84);label('◆',749,38,gold,'Georgia',70,xx)}
+const zh=chineseInfo(x)
+label(['SUN','MON','TUE','WED','THU','FRI','SAT'][x.w],516,40,ink,'Georgia',170,152)
+label(zh.weekday,517,42,ink,'CN',180,846)
+if(x.holy){
+ if(typeof sacred!=='undefined'&&sacred.width){c.save();c.beginPath();c.arc(147,667,96,0,Math.PI*2);c.clip();c.drawImage(sacred,51,571,192,192);c.restore()}
+ label('วันพระ',819,42,'#922718','RR',186,147)
+}else{bloom(147,709,82,10,x.i/23,.85);bloom(147,709,58,10,0,.84)}
+rect(792,560,118,293,foil(560,293));rect(796,564,110,285,'#83241d')
+label(zh.month,622,42,'#ffe9ad','CN',100,851)
+rect(811,649,80,2,gold)
+;[...zh.day].forEach((ch,k)=>label(ch,731+84*k,69,'#fff2d9','CN',90,851))
 label('วัน'+week[x.w],527,73)
 c.save();c.shadowColor='#c49756';c.shadowOffsetY=6;c.shadowBlur=3
 c.font='700 410px Georgia,DejaVu Sans,serif'
 const mt=c.measureText(String(x.day)),top=mt.actualBoundingBoxAscent||310,bot=mt.actualBoundingBoxDescent||0
 const factor=Math.min(1,274/(top+bot))
 c.translate(500,700);c.scale(factor,factor)
-label(''+x.day,(top-bot)/2,410,grad(-137,274,[ink,ink,'#231809']),'Georgia',508,0);c.restore()
+label(''+x.day,(top-bot)/2,410,grad(-137,274,[govt(x)||x.w===0?'#c12319':ink,govt(x)||x.w===0?'#a92317':ink,'#231809']),'Georgia',508,0);c.restore()
 label(months[x.month]+'  ๒๕๗๐',927,62)
 label(x.day+' '+months[x.month]+' ค.ศ. 2027   •   '+x.moon,985,36,'#614328','RR',830,500,400)
 label(x.chinese+(x.holy?'    •    วันพระ':''),1037,36,'#614328','RR',845,500,400)
@@ -100,7 +119,7 @@ for(let k=0;k<5;k++){
  c.scale(107/h,107/h);c.strokeStyle=foil(-55,110);c.strokeText(t,0,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,102);c.restore()
 }
 c.restore()
-label(recipient?('แด่ '+recipient+' • '+(custom||x.event||x.wish)):(custom||x.event||x.wish),1274,34,ink,'RR',840)
+label(recipient?('แด่ '+recipient+' • '+(custom||occasion(x)||x.wish)):(custom||occasion(x)||x.wish),1274,34,ink,'RR',840)
 label('ruayruay.huakathi.com  •  ใบที่ '+(x.i+1)+' จาก 365 ใบ  •  คำใบ้เพื่อความบันเทิง',1318,23,'#79512b','RR',820)
 c.restore()}
 
@@ -139,6 +158,9 @@ function syncPick(x){
  }
  $('dayPick').value=String(x.day)
  $('stamp').textContent='วัน'+week[x.w]+'ที่ '+fullThai(x)
+ const z=chineseInfo(x)
+ $('translated').textContent=z.weekday+' = วัน'+week[x.w]+' • '+z.month+z.day+' = '+x.chinese+(x.holy?' • วันพระ':'')+(x.event?' • '+occasion(x):'')
+ $('agenda').replaceChildren(...calendar.filter(v=>v.month===x.month&&(v.holy||v.event)).map(v=>btn(v.day+' '+months[v.month]+'  '+[v.holy?'วันพระ':'',occasion(v)].filter(Boolean).join(' • '),()=>{render(v.i);scrollTo(0,0)})))
  $('today').hidden=!ids.includes(now())
 }
 function pickDay(){
@@ -253,7 +275,7 @@ async function start(){extras();
  choose('theme',themes);choose('sign',[...zodiac.map(v=>'ราศี'+v),...week.map(v=>'เกิดวัน'+v),...animal.map(v=>'ปี'+v)])
  $('dayPick').onchange=$('monthPick').onchange=pickDay; $('date').min=ids[0];$('date').max=ids.at(-1);$('birth').max=now();$('mode').textContent=mode
  artImages=['d.webp','b.webp'].map(image)
- await Promise.all([...artImages.map(v=>v.decode()),document.fonts.load('bold 36px RR'),document.fonts.load('36px RR')])
+ await Promise.all([...artImages.map(v=>v.decode()),document.fonts.load('bold 36px RR'),document.fonts.load('36px RR'),document.fonts.load('bold 42px CN','初一'),sacred.decode()])
  try{storeDB=await openDB();let v=await tx(false);if(v){if(!validate(v))throw Error();db=v}}catch{storeDB=null;notify('อ่านคลังในเครื่องไม่ได้ ให้สำรอง JSON ก่อนปิด')}
  if(typeof window!=='undefined'){
  let active=new Set()
