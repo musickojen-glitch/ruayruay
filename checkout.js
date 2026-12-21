@@ -28,6 +28,15 @@ function showOrder(order){
  if(canPay){$('paymentQr').src='/api/orders/'+order.id+'/qr';$('payAmount').textContent=money(order.totalSatang);$('recipient').textContent='ชื่อผู้รับ '+config.recipient;$('receiptForm').hidden=order.status==='review'}else $('paymentQr').removeAttribute('src');
  if(expired&&['pending','rejected'].includes(order.status))$('orderStatus').textContent+=' · รายการหมดอายุ หากโอนแล้วให้ติดต่อร้าน ห้ามโอนซ้ำ';
  $('downloadItems').replaceChildren();if(order.status==='paid'&&order.deliveryMode!=='manual')for(const item of order.items){const el=row(item.title,'');const b=document.createElement('button');b.textContent='ดาวน์โหลด JPG';b.onclick=async()=>{b.disabled=true;try{const link=await post('orders/'+order.id+'/downloads',{productId:item.id});const a=document.createElement('a');a.href=link.url;a.download=item.id+'.jpg';document.body.append(a);a.click();a.remove();message('เริ่มดาวน์โหลดแล้ว หากดาวน์โหลดไม่สำเร็จ กดขอลิงก์ใหม่ได้')}catch(e){message(e.message,true)}finally{b.disabled=false}};el.append(b);$('downloadItems').append(el)}
+ if(order.status==='paid'&&order.autoWall){
+  $('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;
+  for(const item of order.items){
+   const el=row(item.title,''),link=document.createElement('a');
+   link.className='button';link.href='/api/orders/'+order.id+'/wall4k/'+item.id;
+   link.download=item.id+'-4K.jpg';link.textContent='ดาวน์โหลด JPG 4K · '+item.id;el.append(link);$('downloadItems').append(el);
+  }
+  remember(order.id);message('ร้านยืนยันเงินเข้าแล้ว เลือกดาวน์โหลดภาพที่ซื้อได้เลยในเบราว์เซอร์นี้');return;
+ }
  if(order.status==='paid'&&order.deliveryMode==='manual'&&order.driveLinks?.length){$('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;for(const item of order.items){const link=order.driveLinks.find(x=>x.productId===item.id);if(!link)continue;const el=row(item.title,'');const a=document.createElement('a');a.href=link.url;a.target='_blank';a.rel='noopener noreferrer';a.className='button';a.textContent='เปิดไฟล์ใน Google Drive ↗';el.append(a);$('downloadItems').append(el)}$('downloadItems').append(Object.assign(document.createElement('p'),{textContent:'เข้าสู่ Google ด้วยอีเมลที่ใช้สั่งซื้อ แล้วกดดาวน์โหลดใน Drive ลิงก์นี้เป็นรายไฟล์ ไม่มีลิงก์โฟลเดอร์คลังสินค้า'}));}
  if(order.status==='paid'&&order.items.some(i=>i.id==='rr-calendar-2570')){
   $('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;
@@ -44,7 +53,7 @@ $('refreshOrder').onclick=()=>refresh().catch(e=>message(e.message,true));$('new
 async function init(){
  try{const [cfg,catalog]=await Promise.all([api('config'),fetch('/catalog-real.json').then(r=>{if(!r.ok)throw Error('อ่านรายการสินค้าไม่ได้');return r.json()})]);config=cfg;const ids=read('rr_cart',[]);catalog.products=catalog.products.filter(p=>p.id!=='rr-calendar-2570').concat({id:'rr-calendar-2570',name:'ปฏิทินรวยรวย มหามงคล 2570',priceTHB:(cfg.calendarPriceSatang??16800)/100});selection=catalog.products.filter(x=>Array.isArray(ids)&&ids.includes(x.id));$('cartSummary').replaceChildren(...selection.map(x=>row(x.name,money(x.priceTHB*100))));$('cartTotal').textContent='รวม '+selection.length+' รายการ · '+money(selection.reduce((n,x)=>n+x.priceTHB*100,0));showCart();const last=read('rr_last_order',null);if(last&&!new URLSearchParams(location.search).has('new')){try{showOrder(await api('orders/'+last))}catch(e){message(e.message,true)}}}catch(e){message(e.message,true)}
 }
-setInterval(()=>{if(!document.hidden&&!busy&&(activeOrder?.status==='review'||(activeOrder?.status==='paid'&&!activeOrder?.driveLinks?.length&&!activeOrder.items.some(i=>i.id==='rr-calendar-2570'))))refresh().catch(()=>{})},15000);init();
+setInterval(()=>{if(!document.hidden&&!busy&&(activeOrder?.status==='review'||(activeOrder?.status==='paid'&&!activeOrder.autoWall&&!activeOrder?.driveLinks?.length&&!activeOrder.items.some(i=>i.id==='rr-calendar-2570'))))refresh().catch(()=>{})},15000);init();
 
 $('contactMethod').onchange=()=>{const line=$('contactMethod').value==='line';$('contactValue').type=line?'text':'email';$('contactValue').placeholder=line?'LINE ID ที่เปิดให้ค้นหาได้':'you@example.com';$('contactValue').autocomplete=line?'off':'email';$('contactValue').value=''};
 
