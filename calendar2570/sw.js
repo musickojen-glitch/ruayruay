@@ -1,0 +1,4 @@
+const key='ruay-2570-mobile-test-03',files=['./','./local.js','./d.webp','./b.webp','./trial.js','./NotoSerifThai-Regular.ttf','./NotoSerifThai-Bold.ttf','./icon192.png','./icon512.png','./manifest.webmanifest'].map(x=>new URL(x,self.location).href)
+self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(files))))
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(x=>x.startsWith('ruay-2570-trial-')&&x!==key).map(x=>caches.delete(x))))))
+self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&files.includes(e.request.url))e.respondWith(caches.open(key).then(async c=>await c.match(e.request)||fetch(e.request)))})
