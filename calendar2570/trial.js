@@ -102,25 +102,19 @@ label(''+x.day,(top-bot)/2,410,grad(-137,274,[govt(x)||x.w===0?'#c12319':ink,gov
 label(months[x.month]+'  ๒๕๗๐',927,62)
 label(x.day+' '+months[x.month]+' ค.ศ. 2027   •   '+x.moon,985,36,'#614328','RR',830,500,400)
 label(x.chinese+(x.holy?'    •    วันพระ':''),1037,36,'#614328','RR',845,500,400)
-const digits=clueOf(x)
-rect(54,1054,892,176,foil(1054,176));rect(58,1058,884,168,'#731819')
-c.strokeStyle='#c78b45';c.lineWidth=1.6;c.strokeRect(66,1066,868,152)
-for(const p of [99,901])bloom(p,1142,26,8,0,.9)
-label('คำใบ้หวย',1138,45,'#ffe9b6','RR',215,239)
-label('ปริศนา ๕ ตัว',1185,31,'#f1ca88','RR',224,239)
-label('มองเห็น',1137,38,'#ffe9b6','RR',198,764)
-label('เลขอะไรบ้าง',1183,32,'#f1ca88','RR',203,764)
-c.save();c.translate(500,1142)
-c.font='bold 146px Georgia,DejaVu Serif,serif';c.textAlign='center';c.textBaseline='alphabetic'
-c.lineWidth=3;c.lineJoin='round'
-for(let k=0;k<5;k++){
- c.save();c.translate((k-2)*43,Math.abs(k-2)*8-9);c.rotate((k-2)*.21)
- const t=String(digits[k]),m=c.measureText(t),h=(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)||110
- c.scale(107/h,107/h);c.strokeStyle=foil(-55,110);c.strokeText(t,0,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,102);c.restore()
+const specialDate=x.day===1||x.day===16
+if(specialDate){
+ const paths=['M0 -28 C-32 -28 -32 28 0 28 C32 28 32 -28 0 -28','M-14 -12 L2 -28 V28 M-13 28 H17','M-20 -13 Q-17 -35 7 -26 Q32 -14 9 5 L-20 28 H23','M-20 -20 Q16 -40 19 -13 Q20 1 -5 0 Q23 -2 21 15 Q14 36 -20 21','M12 28 V-28 L-24 10 H24','M20 -27 H-16 L-19 0 Q10 -14 19 7 Q25 35 -18 24','M14 -28 Q-19 -22 -19 10 C-19 35 21 34 21 11 C21 -10 -10 -10 -19 9','M-21 -27 H23 L-8 28','M0 0 C-54 -36 54 -36 0 0 C-61 38 61 38 0 0','M-13 28 Q20 17 20 -10 C20 -35 -20 -34 -20 -10 C-20 11 14 11 20 -10']
+ c.save();c.translate(128,1176);c.strokeStyle='#ac281c';c.lineWidth=4.5;c.lineJoin='round';c.lineCap='round'
+ for(const [k,n] of clueOf(x).entries()){c.save();c.translate(Math.sin(k*3)*4,(k-2)*34);c.rotate((k%2?1:-1)*.075);c.stroke(new Path2D(paths[n]));c.restore()}
+ c.restore()
 }
-c.restore()
-label(recipient?('แด่ '+recipient+' • '+(custom||occasion(x)||x.wish)):(custom||occasion(x)||x.wish),1274,34,ink,'RR',840)
-label('ruayruay.huakathi.com  •  ใบที่ '+(x.i+1)+' จาก 365 ใบ  •  คำใบ้เพื่อความบันเทิง',1318,23,'#79512b','RR',820)
+const center=specialDate?544:500,wide=specialDate?690:830
+for(let s of [-1,1])rect(center+(s<0?-wide*.46:36),1080,wide*.46-36,2,gold)
+bloom(center,1081,23,8,0,.95)
+label(occasion(x)||(x.holy?'วันพระ':themes[j]),1162,47,ink,'RR',wide,center)
+label((recipient?'แด่ '+recipient+' • ':'')+(custom||x.wish),1233,39,'#58361f','RR',wide,center,400)
+label('ruayruay.huakathi.com  •  ใบที่ '+(x.i+1)+' จาก 365 ใบ',1300,29,'#79512b','RR',820)
 c.restore()}
 
 const $=k=>document.getElementById(k),el=(tag,txt)=>Object.assign(document.createElement(tag),{textContent:txt}),val=k=>$(k).value,btn=(s,f)=>Object.assign(el('button',s),{onclick:f}),now=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})
@@ -142,7 +136,7 @@ function laterCard(){
 }
 let frame
 function paint(){let x=calendar[idx],im=artImages[Math.floor(theme/5)]
-document.body.style.setProperty('--ink',colors[theme]);card($('sheet'),im,theme,x);$('sheet').setAttribute('aria-description','คำใบ้หวยวันนี้ '+'ภาพปริศนาซ่อนเลขห้าตัว'+' เพื่อความบันเทิง');if(typeof requestAnimationFrame==='function'){
+document.body.style.setProperty('--ink',colors[theme]);card($('sheet'),im,theme,x);$('sheet').setAttribute('aria-description',x.day===1||x.day===16?'ลายเส้นเลขซ้อนห้าตัว':'');if(typeof requestAnimationFrame==='function'){
  if($('gift').closest('details').open)gift();cancelAnimationFrame(frame)
  frame=requestAnimationFrame(()=>{laterCard();})
 }else{laterCard();gift()}}
