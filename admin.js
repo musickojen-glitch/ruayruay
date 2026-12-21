@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),money=n=>(n/100).toLocaleString('th-TH',
 let loadedWalls=new Set();
 let recipient='',current=null,uploadBusy=false;
 function message(text,error=false){$('globalMessage').textContent=text;$('globalMessage').className='status'+(error?' error':'')}
-async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const data=await r.json();if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
+async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const data=await r.json().catch(()=>{throw Error('HTTP '+r.status+' '+r.statusText)});if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function element(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 async function loadSetup(){const s=await api('status');renderWalls(s);loadedWalls=new Set(s.installedIds||[]);$('autoCount').textContent='ไฟล์ 4K พร้อมดาวน์โหลดอัตโนมัติ '+loadedWalls.size+' / 46 ภาพ';$('launch168').hidden=!!s.launched168||!s.enabled;$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===16800?'ปฏิทิน 2570 · 168 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 168 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
@@ -124,9 +124,12 @@ $('importWalls').onclick=async e=>{
     if(loadedWalls.has(id))continue;
     if(!/^RR-(?:\d{3}|D[1-8]-\d{2})$/.test(id)){errors.push('ชื่อไม่ตรง '+file.name);continue}
     try{
-     await api('wall4k/'+id,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:file});
+     for(let n=0;n<file.size;n+=700000){
+      progress.textContent='ตรวจแล้ว '+loadedWalls.size+' / 46 · '+id+' ส่วน '+(1+n/700000)+' · ไม่ผ่าน '+errors.length;
+      await api('wall4k/'+id+'/'+n/700000,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file.slice(n,n+700000)});
+     }
      loadedWalls.add(id);
-    }catch(err){errors.push(id+' '+err.message)}
+    }catch(err){errors.push(id+' '+err.message);if(errors.length>=2)queue.length=0}
     progress.textContent='ตรวจแล้ว '+loadedWalls.size+' / 46 · คงเหลือในคิว '+queue.length+' · ไม่ผ่าน '+errors.length;
    }
   }
