@@ -44,6 +44,11 @@ function checkDay(x){
 }
 if(!calendar.every((v,i)=>checkDay(v)&&v.i===i))throw Error('วันที่ไม่ตรงกัน')
 
+function clueOf(x){
+ let pool=[0,1,2,3,4,5,6,7,8,9],seed=(x.i*7919+2570)%30240,d=[]
+ for(let k=0;k<5;k++){let n=pool.length;d.push(pool.splice(seed%n,1)[0]);seed=Math.floor(seed/n)}
+ return d
+}
 function card(canvas,image,j,x,recipient='',custom=''){
 if(!checkDay(x))throw Error('ข้อมูลวันไม่ตรงกัน')
 const c=canvas.getContext('2d'),ink=colors[j],gold='#be8840'
@@ -70,14 +75,33 @@ bloom(500,742,288,16+x.i%19,x.i*.05,.13)
 for(let xx of [164,836]){bloom(xx,734,83,7+x.i%9,x.i/23,.8);bloom(xx,734,55,9+x.month,x.i/17,.84);label('◆',749,38,gold,'Georgia',70,xx)}
 label('วัน'+week[x.w],527,73)
 c.save();c.shadowColor='#c49756';c.shadowOffsetY=6;c.shadowBlur=3
-label(''+x.day,875,434,grad(565,320,[ink,ink,'#231809']),'Georgia',508);c.restore()
-label(months[x.month]+'  ๒๕๗๐',974,67)
-label(x.day+' '+months[x.month]+' ค.ศ. 2027   •   '+x.moon,1037,37,'#614328','RR',830,500,400)
-label(x.chinese+(x.holy?'    •    วันพระ':''),1092,37,'#614328','RR',845,500,400)
-rect(110,1121,780,2,gold)
-label(custom||x.event||themes[j],1192,50,ink,'RR',847)
-label(recipient?'แด่ '+recipient:x.wish,1251,40,'#58361f','RR',840,500,400)
-label('ruayruay.huakathi.com    •    ใบที่ '+(x.i+1)+' จาก 365 ใบ',1303,28,'#79512b','RR',820)
+c.font='700 410px Georgia,DejaVu Sans,serif'
+const mt=c.measureText(String(x.day)),top=mt.actualBoundingBoxAscent||310,bot=mt.actualBoundingBoxDescent||0
+const factor=Math.min(1,274/(top+bot))
+c.translate(500,700);c.scale(factor,factor)
+label(''+x.day,(top-bot)/2,410,grad(-137,274,[ink,ink,'#231809']),'Georgia',508,0);c.restore()
+label(months[x.month]+'  ๒๕๗๐',927,62)
+label(x.day+' '+months[x.month]+' ค.ศ. 2027   •   '+x.moon,985,36,'#614328','RR',830,500,400)
+label(x.chinese+(x.holy?'    •    วันพระ':''),1037,36,'#614328','RR',845,500,400)
+const digits=clueOf(x)
+rect(54,1054,892,176,foil(1054,176));rect(58,1058,884,168,'#731819')
+c.strokeStyle='#c78b45';c.lineWidth=1.6;c.strokeRect(66,1066,868,152)
+for(const p of [99,901])bloom(p,1142,26,8,0,.9)
+label('คำใบ้หวย',1138,45,'#ffe9b6','RR',215,239)
+label('ปริศนา ๕ ตัว',1185,31,'#f1ca88','RR',224,239)
+label('มองเห็น',1137,38,'#ffe9b6','RR',198,764)
+label('เลขอะไรบ้าง',1183,32,'#f1ca88','RR',203,764)
+c.save();c.translate(500,1142)
+c.font='bold 146px Georgia,DejaVu Serif,serif';c.textAlign='center';c.textBaseline='alphabetic'
+c.lineWidth=3;c.lineJoin='round'
+for(let k=0;k<5;k++){
+ c.save();c.translate((k-2)*43,Math.abs(k-2)*8-9);c.rotate((k-2)*.21)
+ const t=String(digits[k]),m=c.measureText(t),h=(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)||110
+ c.scale(107/h,107/h);c.strokeStyle=foil(-55,110);c.strokeText(t,0,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,102);c.restore()
+}
+c.restore()
+label(recipient?('แด่ '+recipient+' • '+(custom||x.event||x.wish)):(custom||x.event||x.wish),1274,34,ink,'RR',840)
+label('ruayruay.huakathi.com  •  ใบที่ '+(x.i+1)+' จาก 365 ใบ  •  คำใบ้เพื่อความบันเทิง',1318,23,'#79512b','RR',820)
 c.restore()}
 
 const $=k=>document.getElementById(k),el=(tag,txt)=>Object.assign(document.createElement(tag),{textContent:txt}),val=k=>$(k).value,btn=(s,f)=>Object.assign(el('button',s),{onclick:f}),now=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})
@@ -99,7 +123,7 @@ function laterCard(){
 }
 let frame
 function paint(){let x=calendar[idx],im=artImages[Math.floor(theme/5)]
-document.body.style.setProperty('--ink',colors[theme]);card($('sheet'),im,theme,x);if(typeof requestAnimationFrame==='function'){
+document.body.style.setProperty('--ink',colors[theme]);card($('sheet'),im,theme,x);$('sheet').setAttribute('aria-description','คำใบ้หวยวันนี้ '+'ภาพปริศนาซ่อนเลขห้าตัว'+' เพื่อความบันเทิง');if(typeof requestAnimationFrame==='function'){
  if($('gift').closest('details').open)gift();cancelAnimationFrame(frame)
  frame=requestAnimationFrame(()=>{laterCard();})
 }else{laterCard();gift()}}
