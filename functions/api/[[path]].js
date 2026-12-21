@@ -30,17 +30,118 @@ function equal(a,b) { if(typeof a!=='string'||typeof b!=='string'||a.length!==b.
 function cookie(request, name) { return request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1); }
 async function signedCookie(env, role, subject, age) { const payload = role+'.'+subject+'.'+(now()+age*1000);return payload+'.'+await mac(env.SESSION_SECRET,payload); }
 async function readSession(request,env,role) {
- const raw=cookie(request,role==='admin'?'__Host-rr_admin':role==='test'?'__Host-rr_test':'__Host-rr_guest');if(!raw)return null;
+ const raw=cookie(request,role==='flow'?'__Host-rr_flow':role==='admin'?'__Host-rr_admin':role==='test'?'__Host-rr_test':'__Host-rr_guest');if(!raw)return null;
  const parts=raw.split('.');if(parts.length!==4||parts[0]!==role||!/^\d+$/.test(parts[2])||Number(parts[2])<=now())return null;
  if(!equal(parts[3],await mac(env.SESSION_SECRET,parts.slice(0,3).join('.'))))return null;
+ if(role==='admin'&&(!isToken(parts[1])||(await ownerCall('check',{grant:parts[1]})).owner!==true))return null;
  return parts[1];
 }
-function sessionHeader(role,value,age) { return (role==='admin'?'__Host-rr_admin':role==='test'?'__Host-rr_test':'__Host-rr_guest')+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age; }
-function credentialsReady(env) { return typeof env.SESSION_SECRET==='string'&&env.SESSION_SECRET.length>=32&&typeof env.ADMIN_SECRET==='string'&&env.ADMIN_SECRET.length>=32; }
+function sessionHeader(role,value,age) { return (role==='flow'?'__Host-rr_flow':role==='admin'?'__Host-rr_admin':role==='test'?'__Host-rr_test':'__Host-rr_guest')+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age; }
+function credentialsReady(env) { return typeof env.SESSION_SECRET==='string'&&env.SESSION_SECRET.length>=32; }
 function requireSetup(env) { if(!env.DB||(!manualDelivery(env)&&!env.FILES)||!credentialsReady(env))fail(503,'ร้านกำลังตั้งค่าระบบรับเงิน กรุณาลองใหม่ภายหลัง'); }
-async function settings(env) { const rows=await env.DB.prepare('SELECT key,value FROM rr_settings').all();return Object.fromEntries(rows.results.map(x=>[x.key,x.value])); }
-async function live(env) { const s=await settings(env);return { enabled:env.LIVE_CHECKOUT_ENABLED==='true'&&s.checkout_enabled==='true'&&!!s.payment_qr_key, settings:s }; }
-async function checkoutAvailability(env,request) { const l=await live(env);const isTest=!!(request&&await readSession(request,env,'admin')&&await readSession(request,env,'test'));return {...l,isTest,enabled:l.enabled||isTest&&!!l.settings.payment_qr_key}; }
+async function settings(env) { const rows=await env.DB.prepare('SELECT key,value FROM rr_settings WHERE key NOT LIKE \'recover:%\'').all();return Object.fromEntries(rows.results.map(x=>[x.key,x.value])); }
+const BOOK='rr-calendar-2570';
+const edition='c285f3d13221d433a9b8bfd18c9793c9c4460c1bfd6c9d888fe89de803a7a62b';
+const qrTypes=new Map([
+ ['8420b815f2816cdccacf4cea0d2b3ff444f9c00b355ff8ce9f213b64143c830b','image/webp'],
+ ['6ee1e9bf44eb07ebd1d5b6c75b4b461a964f052de984fb125078e5990711e1d5','image/png']
+]);
+const partKey=i=>'calendar/'+edition+'/'+i;
+const putSetting=(env,key,value)=>env.DB.prepare('INSERT INTO rr_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key,value);
+async function inspectStore(env){
+ const required={
+  rr_products:'id title price_satang ready',rr_orders:'id request_id owner_hash total_satang status receipt_id is_test created_at expires_at rejection_reason',
+  rr_order_items:'order_id product_id unit_price_satang original_key title',rr_contacts:'order_id method value',
+  rr_receipts:'id order_id object_key sha256 mime size_bytes created_at',
+  rr_payments:'order_id receipt_id transaction_ref amount_satang transferred_at approved_at',
+  rr_settings:'key value',rr_small_files:'key mime data size_bytes',rr_audit:'id action order_id detail created_at',
+  rr_fulfillments:'order_id sent_at note',rr_drive_deliveries:'order_id product_id url created_at',rr_rate_limits:'key hits expires_at'
+ };
+ for(const [table,fields] of Object.entries(required)){
+  const result=await env.DB.prepare('PRAGMA table_info('+table+')').all();
+  if(!fields.split(' ').every(k=>result.results.some(c=>c.name===k)))fail(503,'โครงสร้างฐานข้อมูลไม่ตรง '+table);
+ }
+ for(const [table,col] of [['rr_receipts','sha256'],['rr_payments','transaction_ref']]){
+  const indexes=await env.DB.prepare('PRAGMA index_list('+table+')').all();
+  let found=false;
+  for(const i of indexes.results){
+   if(!i.unique||i.partial||!/^[a-zA-Z0-9_]+$/.test(i.name))continue;
+   const columns=await env.DB.prepare('PRAGMA index_info('+i.name+')').all();
+   if(columns.results.length===1&&columns.results[0].name===col){found=true;break}
+  }
+  if(!found)fail(503,'ไม่มีตัวตรวจรายการซ้ำ '+col);
+ }
+}
+async function installBook(request,env){
+ const bytes=await boundedBody(request,2567210);
+ if(!manualDelivery(env)||await hash(bytes)!==edition)fail(400,'ต้องใช้ไฟล์ RuayRuay-Premium-Thai-2570.html ที่ตรวจสอบแล้ว');
+ if((await settings(env)).checkout_enabled==='true')fail(409,'ปิดรับคำสั่งซื้อก่อนเปลี่ยนไฟล์');
+ await inspectStore(env);
+ const writes=[];
+ for(let i=0;i<4;i++){
+  const chunk=bytes.slice(i*700000,(i+1)*700000);
+  writes.push(env.DB.prepare('INSERT INTO rr_small_files(key,mime,size_bytes,data) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,size_bytes=excluded.size_bytes').bind(partKey(i),'application/octet-stream',chunk.length,chunk.buffer));
+ }
+ await env.DB.batch(writes);
+ await loadBook(env);
+ const [r]=await env.DB.batch([env.DB.prepare("UPDATE rr_products SET ready=1 WHERE id=? AND price_satang=9900").bind(BOOK),putSetting(env,'calendar_release',edition)]);
+ if(r.meta.changes!==1)fail(409,'ตรวจ SKU และราคา 99 บาทก่อน');
+ await audit(env,'calendar_installed',null);
+ return json({ok:true});
+}
+async function loadBook(env){
+ const data=new Uint8Array(2567210);
+ for(let i=0;i<4;i++){
+  const part=await files(env).get(partKey(i));
+  if(!part)fail(503,'ยังไม่มีฉบับเต็ม');
+  data.set(part.body,i*700000);
+ }
+ if(await hash(data)!==edition)fail(503,'ตรวจไฟล์ฉบับเต็มไม่ผ่าน');
+ return new TextDecoder().decode(data);
+}
+async function entitled(env,order){
+ if(order.status!=='paid'||order.total_satang!==9900||
+ !await env.DB.prepare('SELECT 1 FROM rr_order_items i JOIN rr_payments p ON p.order_id=i.order_id WHERE i.order_id=? AND i.product_id=? AND i.unit_price_satang=9900 AND p.amount_satang=9900 AND p.receipt_id=?').bind(order.id,BOOK,order.receipt_id).first())fail(403,'ยังไม่มีสิทธิ์เปิดปฏิทิน');
+}
+async function openBook(env,order,request){
+ await entitled(env,order);
+ if(order.is_test)await admin(request,env);
+ const source=await loadBook(env);
+ const namespace=await hash('calendar:'+order.id);
+ const html=source.replace("ids.length===7?'trial':'owner'","ids.length===7?'trial':'"+namespace+"'");
+ if(html===source)fail(503,'ไม่พบพื้นที่จัดเก็บเฉพาะผู้ซื้อ');
+ return new Response(html.replace('ฉบับเจ้าของ • ยังไม่เปิดขาย','ฉบับพรีเมียม • 365 วัน'),{headers:{'Content-Type':'text/html;charset=UTF-8','X-Robots-Tag':'noindex,nofollow','Cross-Origin-Opener-Policy':'same-origin',
+ 'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'"}});
+}
+async function issueRecovery(env,order){
+ await entitled(env,order);
+ if(order.is_test)fail(403,'ไม่สามารถส่งรหัสสำหรับรายการทดสอบ');
+ const contact=await env.DB.prepare("SELECT value FROM rr_contacts WHERE order_id=? AND method='email'").bind(order.id).first();
+ if(!contact)fail(409,'ไม่พบอีเมลเดิม');
+ const code=randomToken().slice(0,24);
+ await putSetting(env,'recover:'+order.id,JSON.stringify({digest:await hash(code),until:now()+900000})).run();
+ await audit(env,'recovery_issued',order.id);
+ return json({email:contact.value,code});
+}
+async function recover(request,env,headers){
+ await limit(request,env,'recovery',5);
+ const {id,code}=await bodyJson(request);
+ if(typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)||typeof code!=='string'||!(/^[a-f0-9]{24}$/).test(code))fail(400,'ตรวจเลขคำสั่งซื้อและรหัสกู้สิทธิ์');
+ const key='recover:'+id;
+ const owner=await guest(request,env,headers,true);
+ const digest=await hash(code);
+ const [updated]=await env.DB.batch([
+  env.DB.prepare(`UPDATE rr_orders SET owner_hash=? WHERE id=? AND status='paid' AND is_test=0
+    AND EXISTS(SELECT 1 FROM rr_settings WHERE key=? AND json_extract(value,'$.digest')=? AND json_extract(value,'$.until')>?)`).bind(owner,id,key,digest,now()),
+  env.DB.prepare("DELETE FROM rr_settings WHERE key=? AND json_extract(value,'$.digest')=?").bind(key,digest)
+ ]);
+ if(!updated.meta.changes)fail(403,'รหัสไม่ถูกต้องหรือหมดอายุ');
+ await audit(env,'recovered',id);
+ return json({ok:true});
+}
+
+async function live(env) { const s=await settings(env);return { enabled:env.LIVE_CHECKOUT_ENABLED==='true'&&s.checkout_enabled==='true'&&s.checkout_release===edition&&await prepared(env,s), settings:s }; }
+async function checkoutAvailability(env,request) { const l=await live(env);const isTest=!!(request&&await readSession(request,env,'admin')&&await readSession(request,env,'test'));return {...l,isTest,enabled:l.enabled||isTest&&await prepared(env,l.settings)}; }
 async function requireLive(env,request) { const l=await checkoutAvailability(env,request);if(!l.enabled)fail(503,'ร้านยังไม่เปิดรับชำระเงินจริง');return l; }
 async function limit(request,env,scope,max=30) {
  const ip=request.headers.get('CF-Connecting-IP')||'local';const bucket=Math.floor(now()/60000);
@@ -67,6 +168,9 @@ function jpegSize(bytes) {
  const len=(bytes[i]<<8)+bytes[i+1];if(len<2||i+len>bytes.length)break;
  if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return {width:(bytes[i+5]<<8)+bytes[i+6],height:(bytes[i+3]<<8)+bytes[i+4]};i+=len;}return null;
 }
+async function prepared(env,s){
+ return !!(s.payment_recipient?.trim() === 'เจนณรงค์ วัชรสวัสดิ์'&&s.payment_qr_key&&qrTypes.has(s.qr_digest)&&s.calendar_release===edition&&await bookReady(env));
+}
 async function bookReady(env){return manualDelivery(env)&&!!await env.DB.prepare("SELECT id FROM rr_products WHERE id=? AND price_satang=9900 AND ready=1").bind('rr-calendar-2570').first()}
 function validId(id) { return id==='rr-calendar-2570'|| /^RR-(?:\d{3}|D[1-8]-\d{2})$/.test(id); }
 async function audit(env,action,orderId,detail='') { return env.DB.prepare('INSERT INTO rr_audit(id,action,order_id,detail,created_at) VALUES (?,?,?,?,?)').bind(uid(),action,orderId,detail,now()).run(); }
@@ -92,8 +196,43 @@ async function fileResponse(env,key,downloadName) {
  const object=await files(env).get(key);if(!object)fail(404,'ไม่พบไฟล์ กรุณาติดต่อร้าน');
  return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Content-Disposition':(downloadName?'attachment; filename="'+downloadName+'"':'inline'),'Content-Length':String(object.size)}});
 }
+const hkOrigin='https://huakathi.com',rrOrigin='https://ruayruay.huakathi.com';
+const isToken=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+async function ownerCall(action,data){
+ const r=await fetch(hkOrigin+'/api/rr-owner/'+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(r.status===403)return {};
+ if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))fail(503,'ติดต่อระบบหัวกะทิไม่ได้');
+ return r.json();
+}
+async function ownerFlow(request,env,headers,path){
+ requireSetup(env);
+ const url=new URL(request.url),origin=request.headers.get('Origin');
+ if(url.origin!==rrOrigin||request.method!=='POST')fail(403,'กรุณาเริ่มจากหลังร้านรวยรวย');
+ if(path==='owner-start'&&origin===rrOrigin){
+  await limit(request,env,'owner',10);
+  const verifier=randomToken();
+  headers.push(sessionHeader('flow',await signedCookie(env,'flow',verifier,180),180));
+  return json({challenge:await hash(verifier)});
+ }
+ if(path==='owner-return'&&origin===hkOrigin){
+  const verifier=await readSession(request,env,'flow');
+  headers.push(sessionHeader('flow','',0));
+  if(!isToken(verifier))fail(403,'คำขอหมดอายุ โปรดกลับไปเข้าสู่ระบบใหม่');
+  const code=new URLSearchParams(new TextDecoder().decode(await boundedBody(request,512))).get('code');
+  if(!isToken(code))fail(403,'รหัสไม่ถูกต้อง');
+  const {grant}=await ownerCall('exchange',{code,verifier});
+  if(!isToken(grant))fail(403,'ไม่สามารถยืนยันสิทธิ์เจ้าของร้าน');
+  await audit(env,'owner_login',null);
+  headers.push(sessionHeader('test','',0),sessionHeader('admin',await signedCookie(env,'admin',grant,7200),7200));
+  return new Response(null,{status:303,headers:{Location:rrOrigin+'/admin'}});
+ }
+ fail(403,'กรุณาเริ่มจากหลังร้านรวยรวย');
+}
+
 async function dispatch(request,env,headers) {
  const url=new URL(request.url);const path=url.pathname.replace(/^\/api\/?/,'').replace(/\/$/,'');const method=request.method;
+ if(path==='owner-start'||path==='owner-return')return ownerFlow(request,env,headers,path);
  if(!['GET','POST','PUT'].includes(method))fail(405,'ไม่รองรับวิธีเรียกนี้');
  if(method!=='GET'&&request.headers.get('Origin')!==url.origin)fail(403,'กรุณาทำรายการจากเว็บไซต์ร้านเท่านั้น');
  if(path==='config'&&method==='GET') {
@@ -101,24 +240,32 @@ async function dispatch(request,env,headers) {
   try{const l=await checkoutAvailability(env,request);return json({calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
  }
  requireSetup(env);
- if(path==='admin/login'&&method==='POST') {
-  await limit(request,env,'login',5);const b=await bodyJson(request);
-  if(typeof b.password!=='string'||!equal(await hash(b.password),await hash(env.ADMIN_SECRET)))fail(401,'รหัสผ่านไม่ถูกต้อง');
-  headers.push(sessionHeader('admin',await signedCookie(env,'admin','owner',8*3600),8*3600));await audit(env,'login',null);return json({ok:true});
+ if(path==='admin/logout'&&method==='POST'){
+  headers.push(sessionHeader('admin','',0),sessionHeader('test','',0),sessionHeader('flow','',0));
+  const grant=await readSession(request,env,'admin');
+  if(grant)await ownerCall('revoke',{grant});
+  return json({ok:true});
  }
+ if(path==='recover'&&method==='POST')return recover(request,env,headers);
  if(path.startsWith('admin/')) {
   await admin(request,env);await limit(request,env,'admin',120);
-  if(path==='admin/logout'&&method==='POST'){headers.push(sessionHeader('admin','',0),sessionHeader('test','',0));return json({ok:true})}
+  if(path==='admin/calendar'&&method==='PUT')return installBook(request,env);
   if(path==='admin/test-checkout'&&method==='POST'){const b=await bodyJson(request);headers.push(sessionHeader('test',b.enabled?await signedCookie(env,'test','owner',1800):'',b.enabled?1800:0));return json({ok:true})}
-  if(path==='admin/delivery-setup'&&method==='POST'){await env.DB.batch([env.DB.prepare("CREATE TABLE IF NOT EXISTS rr_contacts (\n order_id TEXT PRIMARY KEY REFERENCES rr_orders(id),\n method TEXT NOT NULL CHECK(method IN ('email','line')),\n value TEXT NOT NULL\n)"),env.DB.prepare("CREATE TABLE IF NOT EXISTS rr_fulfillments (\n order_id TEXT PRIMARY KEY REFERENCES rr_orders(id),\n sent_at INTEGER NOT NULL,\n note TEXT NOT NULL DEFAULT ''\n)"),env.DB.prepare("CREATE TABLE IF NOT EXISTS rr_small_files (\n key TEXT PRIMARY KEY,\n mime TEXT NOT NULL,\n size_bytes INTEGER NOT NULL CHECK(size_bytes <= 921600),\n data BLOB NOT NULL\n)"),env.DB.prepare("CREATE TABLE IF NOT EXISTS rr_drive_deliveries (\n order_id TEXT NOT NULL REFERENCES rr_orders(id),\n product_id TEXT NOT NULL,\n url TEXT NOT NULL,\n created_at INTEGER NOT NULL,\n PRIMARY KEY(order_id,product_id),\n FOREIGN KEY(order_id,product_id) REFERENCES rr_order_items(order_id,product_id)\n)")]);return json({ok:true})}
-  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,products:rows.results})}
+  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,products:rows.results})}
   if(path==='admin/orders'&&method==='GET') {
    const status=url.searchParams.get('status')||'review';if(!['review','pending','paid','rejected','refunded'].includes(status))fail(400,'สถานะไม่ถูกต้อง');
    const rows=await env.DB.prepare('SELECT o.id,o.total_satang,o.status,o.created_at,o.receipt_id,o.is_test,f.sent_at FROM rr_orders o LEFT JOIN rr_fulfillments f ON f.order_id=o.id WHERE o.status=? ORDER BY o.created_at DESC LIMIT 100').bind(status).all();return json({orders:rows.results});
   }
   if(path==='admin/payment-qr'&&method==='PUT') {
-   const bytes=await boundedBody(request,manualDelivery(env)?SMALL_FILE_LIMIT:3*1024*1024);const mime=imageType(bytes);const key='payment-qr/'+uid();
-   const old=await settings(env);await files(env).put(key,bytes,{httpMetadata:{contentType:mime}});await env.DB.prepare('INSERT INTO rr_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('payment_qr_key',key).run();if(old.payment_qr_key&&manualDelivery(env))await files(env).delete(old.payment_qr_key);await audit(env,'qr_uploaded',null);return json({ok:true});
+   const bytes=await boundedBody(request,SMALL_FILE_LIMIT);
+   const digest=await hash(bytes),mime=qrTypes.get(digest);
+   if(!mime||!manualDelivery(env))fail(400,'เลือกภาพพร้อมเพย์ต้นฉบับของเจ้าของร้านเท่านั้น');
+   if((await settings(env)).checkout_enabled==='true')fail(409,'ปิดรับคำสั่งซื้อก่อนแก้ QR');
+   await inspectStore(env);
+   const key='payment-qr/'+uid();
+   await files(env).put(key,bytes,{httpMetadata:{contentType:mime}});
+   await env.DB.batch([putSetting(env,'payment_qr_key',key),putSetting(env,'qr_digest',digest),putSetting(env,'checkout_release','')]);
+   await audit(env,'qr_uploaded',null);return json({ok:true});
   }
   if(path==='admin/payment-qr'&&method==='GET'){const s=await settings(env);if(!s.payment_qr_key)fail(404,'ยังไม่มี QR');return fileResponse(env,s.payment_qr_key)}
   const original=path.match(/^admin\/products\/([^/]+)\/original$/);
@@ -131,13 +278,22 @@ async function dispatch(request,env,headers) {
   }
   if(path==='admin/settings'&&method==='POST') {
    const b=await bodyJson(request);if(typeof b.enabled!=='boolean')fail(400,'สถานะไม่ถูกต้อง');const s=await settings(env);
-   if(b.enabled){if(env.LIVE_CHECKOUT_ENABLED!=='true')fail(409,'ต้องผ่านการทดสอบและเปิด LIVE_CHECKOUT_ENABLED ในการตั้งค่าก่อน');if(!s.payment_qr_key||b.qrRecipientVerified!==true||b.fulfillmentTested!==true)fail(409,'ต้องตรวจชื่อผู้รับ QR และทดสอบส่งไฟล์ก่อน');const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM rr_products'+(manualDelivery(env)?'':' WHERE ready=1')).first();if(!count.n)fail(409,'ยังไม่มีสินค้าพร้อมส่ง');}
-   await env.DB.prepare('UPDATE rr_settings SET value=? WHERE key=?').bind(String(b.enabled),'checkout_enabled').run();await audit(env,'checkout_'+(b.enabled?'enabled':'disabled'),null);return json({ok:true,enabled:b.enabled});
+   if(b.enabled){
+    if(env.LIVE_CHECKOUT_ENABLED!=='true'||!await prepared(env,s)||b.qrRecipientVerified!==true||b.fulfillmentTested!==true||b.recipient!==s.payment_recipient)fail(409,'ตรวจชื่อผู้รับ QR และทดสอบส่งมอบฉบับเลขไทยก่อนเปิด');
+    await inspectStore(env);
+    await loadBook(env);
+    const qr=await files(env).get(s.payment_qr_key);
+    if(!qr||await hash(qr.body)!==s.qr_digest)fail(409,'ตรวจ QR ไม่ผ่าน');
+   }
+   await env.DB.batch([putSetting(env,'checkout_release',b.enabled?edition:''),putSetting(env,'checkout_enabled',String(b.enabled))]);
+   await audit(env,'checkout_'+(b.enabled?'enabled':'disabled'),null);return json({ok:true,enabled:b.enabled});
   }
-  const match=path.match(/^admin\/orders\/([a-f0-9-]+)(?:\/(receipt|approve|reject|refund|fulfill|drive-links))?$/);
+  const match=path.match(/^admin\/orders\/([a-f0-9-]+)(?:\/(receipt|approve|reject|refund|fulfill|drive-links|recovery))?$/);
   if(match) {
    const [,id,action]=match;const order=await env.DB.prepare('SELECT * FROM rr_orders WHERE id=?').bind(id).first();if(!order)fail(404,'ไม่พบคำสั่งซื้อ');
    if(!action&&method==='GET'){const payment=await env.DB.prepare('SELECT transaction_ref,amount_satang,transferred_at,approved_at FROM rr_payments WHERE order_id=?').bind(id).first();return json({...await orderView(env,order,await orderItems(env,id)),receiptId:order.receipt_id,payment})}
+   if(action==='recovery'&&method==='POST')return issueRecovery(env,order);
+   if((action==='drive-links'||action==='fulfill')&&(await orderItems(env,id)).some(i=>i.product_id===BOOK))fail(409,'ปฏิทินเปิดผ่านบัญชีคำสั่งซื้อเท่านั้น');
    if(action==='drive-links'&&method==='POST') {
     if(order.status!=='paid')fail(409,'ยืนยันเงินเข้าก่อนเปิดลิงก์ดาวน์โหลด');
     const b=await bodyJson(request),items=await orderItems(env,id);
@@ -191,9 +347,10 @@ async function dispatch(request,env,headers) {
  }
  if(path==='orders'&&method==='POST') {
   const availability=await requireLive(env,request);await limit(request,env,'new-order',12);const owner=await guest(request,env,headers,true);const b=await bodyJson(request);
-  if(!Array.isArray(b.productIds)||b.productIds.length<1||b.productIds.length>50||b.productIds.some(id=>typeof id!=='string'||!validId(id)))fail(400,'รายการสินค้าไม่ถูกต้อง');
+  if(!Array.isArray(b.productIds)||b.productIds.length!==1||b.productIds[0]!==BOOK)fail(400,'เปิดรับเฉพาะปฏิทิน 2570 หนึ่งชุด');
   if(typeof b.requestId!=='string'||!/^[-a-f0-9]{36}$/.test(b.requestId))fail(400,'รหัสคำขอไม่ถูกต้อง');
-  if(b.productIds.includes('rr-calendar-2570')&&!await bookReady(env))fail(409,'ปฏิทินยังไม่พร้อมรับชำระเงิน');if(!availability.isTest && b.productIds.some(id=>id!=='rr-calendar-2570'))fail(409,'เปิดรับเฉพาะปฏิทินรวยรวย 2570 กรุณานำสินค้าอื่นออกจากตะกร้า');const contact=manualDelivery(env)?contactDetails(b):null;
+  if(!await bookReady(env)||b.contact?.method!=='email')fail(409,'กรุณาใช้อีเมลสำหรับรับสิทธิ์ปฏิทิน');
+  const contact=contactDetails(b);
   const ids=[...new Set(b.productIds)].sort();const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();
   if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))!==JSON.stringify(ids))fail(409,'คำขอเดิมมีสินค้าไม่ตรงกัน');const view=await orderView(env,previous,its);if(contact&&JSON.stringify(contact)!==JSON.stringify(view.contact))fail(409,'ช่องทางรับไฟล์ต่างจากรายการเดิม กรุณาสร้างรายการใหม่');return json(view)}
   const products=(await env.DB.prepare('SELECT * FROM rr_products WHERE '+(manualDelivery(env)?'':'ready=1 AND original_key IS NOT NULL AND ')+'id IN ('+ids.map(()=>'?').join(',')+') ORDER BY id').bind(...ids).all()).results;
@@ -203,10 +360,11 @@ async function dispatch(request,env,headers) {
   try{await env.DB.batch([env.DB.prepare('INSERT INTO rr_orders(id,owner_hash,request_id,total_satang,status,created_at,expires_at,is_test) VALUES (?,?,?,?,?,?,?,?)').bind(id,owner,b.requestId,total,'pending',time,order.expires_at,order.is_test),...products.map(p=>env.DB.prepare('INSERT INTO rr_order_items(order_id,product_id,title,unit_price_satang,original_key) VALUES (?,?,?,?,?)').bind(id,p.id,p.title,p.price_satang,manualDelivery(env)?'manual':p.original_key)),...(contact?[env.DB.prepare('INSERT INTO rr_contacts(order_id,method,value) VALUES (?,?,?)').bind(id,contact.method,contact.value)]:[])])}catch{const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))===JSON.stringify(ids)){const view=await orderView(env,previous,its);if(!contact||JSON.stringify(contact)===JSON.stringify(view.contact))return json(view)}}fail(409,'กรุณาลองสร้างคำสั่งซื้อใหม่')}
   return json(await orderView(env,order,await orderItems(env,id)),201);
  }
- const match=path.match(/^orders\/([a-f0-9-]+)(?:\/(receipt|qr|downloads))?$/);
+ const match=path.match(/^orders\/([a-f0-9-]+)(?:\/(receipt|qr|downloads|calendar))?$/);
  if(match) {
   const [,id,action]=match;const order=await ownedOrder(request,env,id,headers);
   if(!action&&method==='GET')return json(await orderView(env,order,await orderItems(env,id)));
+  if(action==='calendar'&&method==='GET')return openBook(env,order,request);
   if(action==='qr'&&method==='GET'){const l=await requireLive(env,request);if(!['pending','review','rejected'].includes(order.status)||order.expires_at<=now())fail(409,'คำสั่งซื้อนี้ไม่รับชำระเพิ่ม');return fileResponse(env,l.settings.payment_qr_key)}
   if(action==='receipt'&&method==='POST') {
    await limit(request,env,'receipt',10);if(!['pending','rejected','review'].includes(order.status))fail(409,'รายการนี้ไม่รับหลักฐานเพิ่ม');
@@ -241,6 +399,6 @@ async function dispatch(request,env,headers) {
 export async function onRequest(context) {
  const cookies=[];let response;
  try{response=await dispatch(context.request,context.env,cookies)}catch(e){response=json({error:e instanceof HttpError?e.message:'ระบบขัดข้องชั่วคราว กรุณาลองใหม่ภายหลัง'},e instanceof HttpError?e.status:503)}
- const h=new Headers(response.headers);h.set('Cache-Control','no-store, private');h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');h.set('Cross-Origin-Resource-Policy','same-origin');h.set('Content-Security-Policy',"default-src 'none'; frame-ancestors 'self'; sandbox");for(const value of cookies)h.append('Set-Cookie',value);
+ const h=new Headers(response.headers);h.set('Cache-Control','no-store, private');h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');h.set('Cross-Origin-Resource-Policy','same-origin');if(!h.has('Content-Security-Policy'))h.set('Content-Security-Policy',"default-src 'none'; frame-ancestors 'self'; sandbox");for(const value of cookies)h.append('Set-Cookie',value);
  return new Response(response.body,{status:response.status,headers:h});
 }

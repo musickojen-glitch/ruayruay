@@ -23,17 +23,33 @@ function showOrder(order){
  if(expired&&['pending','rejected'].includes(order.status))$('orderStatus').textContent+=' · รายการหมดอายุ หากโอนแล้วให้ติดต่อร้าน ห้ามโอนซ้ำ';
  $('downloadItems').replaceChildren();if(order.status==='paid'&&order.deliveryMode!=='manual')for(const item of order.items){const el=row(item.title,'');const b=document.createElement('button');b.textContent='ดาวน์โหลด JPG';b.onclick=async()=>{b.disabled=true;try{const link=await post('orders/'+order.id+'/downloads',{productId:item.id});const a=document.createElement('a');a.href=link.url;a.download=item.id+'.jpg';document.body.append(a);a.click();a.remove();message('เริ่มดาวน์โหลดแล้ว หากดาวน์โหลดไม่สำเร็จ กดขอลิงก์ใหม่ได้')}catch(e){message(e.message,true)}finally{b.disabled=false}};el.append(b);$('downloadItems').append(el)}
  if(order.status==='paid'&&order.deliveryMode==='manual'&&order.driveLinks?.length){$('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;for(const item of order.items){const link=order.driveLinks.find(x=>x.productId===item.id);if(!link)continue;const el=row(item.title,'');const a=document.createElement('a');a.href=link.url;a.target='_blank';a.rel='noopener noreferrer';a.className='button';a.textContent='เปิดไฟล์ใน Google Drive ↗';el.append(a);$('downloadItems').append(el)}$('downloadItems').append(Object.assign(document.createElement('p'),{textContent:'เข้าสู่ Google ด้วยอีเมลที่ใช้สั่งซื้อ แล้วกดดาวน์โหลดใน Drive ลิงก์นี้เป็นรายไฟล์ ไม่มีลิงก์โฟลเดอร์คลังสินค้า'}));}
+ if(order.status==='paid'&&order.items.some(i=>i.id==='rr-calendar-2570')){
+  $('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;
+  const open=document.createElement('a');open.className='button';open.textContent='เปิดปฏิทิน 2570 ครบ 365 วัน';
+  open.href='/api/orders/'+order.id+'/calendar';
+  $('downloadItems').replaceChildren(open);remember(order.id);
+  message('ร้านยืนยันการชำระแล้ว กรุณาเก็บเลขคำสั่งซื้อไว้ใช้กู้สิทธิ์');return;
+ }
  remember(order.id);message((order.isTest?'ทดสอบส่วนตัวเจ้าของร้าน · ':'')+(order.status==='paid'?(order.deliveryMode==='manual'?(order.driveLinks?.length?'ร้านเปิดไฟล์ที่ซื้อแล้ว กดเปิด Google Drive ด้านบนได้เลย':order.fulfillment?'ร้านบันทึกว่าส่งไฟล์แล้ว ตรวจช่องทางรับไฟล์ได้เลยครับ':'ร้านยืนยันเงินเข้าแล้ว รอร้านเปิดสิทธิ์ไฟล์ที่ซื้อ'):'ขอบคุณครับ ไฟล์ที่เลือกพร้อมให้ดาวน์โหลดแล้ว'):order.status==='review'?'ร้านได้รับหลักฐานแล้ว ไม่ต้องโอนซ้ำ':'ติดตามสถานะได้จากหน้านี้'));
 }
-$('createOrder').onclick=async()=>{if(busy)return;busy=true;$('createOrder').disabled=true;try{if(config.deliveryMode==='manual'&&$('contactMethod').value!=='email')throw Error('กรุณาใช้อีเมล Google สำหรับสิทธิ์ดาวน์โหลดรายไฟล์');if(config.deliveryMode==='manual'&&!$('contactValue').reportValidity())return;const order=await post('orders',{productIds:selection.map(x=>x.id),requestId,...(config.deliveryMode==='manual'?{contact:{method:$('contactMethod').value,value:$('contactValue').value.trim()}}:{})});showOrder(order)}catch(e){message(e.message,true)}finally{busy=false;$('createOrder').disabled=!config.enabled||!selection.length||(selection.some(x=>x.id==='rr-calendar-2570')&&!config.calendarReady)}};
+$('createOrder').onclick=async()=>{if(busy)return;busy=true;$('createOrder').disabled=true;try{if(config.deliveryMode==='manual'&&$('contactMethod').value!=='email')throw Error('กรุณาใช้อีเมลสำหรับกู้สิทธิ์');if(config.deliveryMode==='manual'&&!$('contactValue').reportValidity())return;const order=await post('orders',{productIds:selection.map(x=>x.id),requestId,...(config.deliveryMode==='manual'?{contact:{method:$('contactMethod').value,value:$('contactValue').value.trim()}}:{})});showOrder(order)}catch(e){message(e.message,true)}finally{busy=false;$('createOrder').disabled=!config.enabled||!selection.length||(selection.some(x=>x.id==='rr-calendar-2570')&&!config.calendarReady)}};
 $('receiptForm').onsubmit=async e=>{e.preventDefault();if(busy||!activeOrder)return;const file=$('receiptFile').files[0];if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size>10*1024*1024){message('กรุณาเลือก JPG / PNG ไม่เกิน 10 MB',true);return}busy=true;$('sendReceipt').disabled=true;try{const small=await window.prepareSmallImage(file);await api('orders/'+activeOrder.id+'/receipt',{method:'POST',headers:{'Content-Type':small.type},body:small});$('receiptFile').value='';await refresh()}catch(err){message(err.message,true)}finally{busy=false;$('sendReceipt').disabled=false}};
 $('refreshOrder').onclick=()=>refresh().catch(e=>message(e.message,true));$('newOrder').onclick=showCart;$('orderHistory').onchange=async e=>{if(!e.target.value)return;try{showOrder(await api('orders/'+e.target.value))}catch(err){message(err.message,true)}};
 async function init(){
  try{const [cfg,catalog]=await Promise.all([api('config'),fetch('/catalog-real.json').then(r=>{if(!r.ok)throw Error('อ่านรายการสินค้าไม่ได้');return r.json()})]);config=cfg;const ids=read('rr_cart',[]);catalog.products=catalog.products.filter(p=>p.id!=='rr-calendar-2570').concat({id:'rr-calendar-2570',name:'ปฏิทินรวยรวย มหามงคล 2570',priceTHB:99});selection=catalog.products.filter(x=>Array.isArray(ids)&&ids.includes(x.id));$('cartSummary').replaceChildren(...selection.map(x=>row(x.name,money(x.priceTHB*100))));$('cartTotal').textContent='รวม '+selection.length+' รายการ · '+money(selection.reduce((n,x)=>n+x.priceTHB*100,0));showCart();const last=read('rr_last_order',null);if(last&&!new URLSearchParams(location.search).has('new')){try{showOrder(await api('orders/'+last))}catch(e){message(e.message,true)}}}catch(e){message(e.message,true)}
 }
-setInterval(()=>{if(!document.hidden&&!busy&&(activeOrder?.status==='review'||(activeOrder?.status==='paid'&&!activeOrder?.driveLinks?.length)))refresh().catch(()=>{})},15000);init();
+setInterval(()=>{if(!document.hidden&&!busy&&(activeOrder?.status==='review'||(activeOrder?.status==='paid'&&!activeOrder?.driveLinks?.length&&!activeOrder.items.some(i=>i.id==='rr-calendar-2570'))))refresh().catch(()=>{})},15000);init();
 
 $('contactMethod').onchange=()=>{const line=$('contactMethod').value==='line';$('contactValue').type=line?'text':'email';$('contactValue').placeholder=line?'LINE ID ที่เปิดให้ค้นหาได้':'you@example.com';$('contactValue').autocomplete=line?'off':'email';$('contactValue').value=''};
 
 // New orders use email so Drive can restrict file access to that buyer.
 const lineOption=$('contactMethod').querySelector('option[value="line"]');if(lineOption)lineOption.remove();
+
+$('restore').onsubmit=async e=>{
+ e.preventDefault();
+ const id=$('restoreOrder').value.trim();
+ try{
+  await post('recover',{id,code:$('restoreCode').value.trim()});
+  $('restoreCode').value='';showOrder(await api('orders/'+id));$('orderSection').scrollIntoView();
+ }catch(err){message(err.message,true);$('globalMessage').scrollIntoView()}
+};
