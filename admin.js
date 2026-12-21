@@ -5,7 +5,7 @@ function message(text,error=false){$('globalMessage').textContent=text;$('global
 async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const data=await r.json();if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function element(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
-async function loadSetup(){const s=await api('status');renderWalls(s);$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===9900?'ปฏิทิน 2570 · 99 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 99 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
+async function loadSetup(){const s=await api('status');renderWalls(s);$('launch168').hidden=!!s.launched168||!s.enabled;$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===16800?'ปฏิทิน 2570 · 168 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 168 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
 async function loadOrders(){const data=await api('orders?status='+$('statusFilter').value);$('orderList').replaceChildren();if(!data.orders.length)$('orderList').append(element('p','ยังไม่มีรายการในสถานะนี้','muted'));for(const o of data.orders){const b=element('button',(o.is_test?'[ทดสอบ] ':'')+money(o.total_satang)+(o.sent_at?' · ส่งแล้ว':o.status==='paid'?' · รอส่ง':''),'order-button');b.append(element('small',o.id),element('small',new Date(o.created_at).toLocaleString('th-TH')));b.onclick=()=>openOrder(o.id).catch(e=>message(e.message,true));$('orderList').append(b)}}
 function input(label,type,id,value=''){const l=element('label',label),i=document.createElement('input');i.type=type;i.id=id;i.value=value;l.append(i);return l}
 function checkbox(label,id){return input(label,'checkbox',id)}
@@ -85,6 +85,13 @@ loadSetup().then(loadOrders).then(()=>message('พร้อมตรวจคำ
 
 $("testCheckout").onclick=async()=>{try{await post("test-checkout",{enabled:true});location.assign("/")}catch(e){message(e.message,true)}};
 
+$('launch168').onclick=async e=>{
+ const button=e.currentTarget;button.disabled=true;
+ try{
+  await post('launch168',{confirmedCount:46,priceSatang:16800});
+  await loadSetup();message('ปรับปฏิทินเป็น 168 บาท และเปิดขายวอลเปเปอร์ 46 ภาพแล้ว');
+ }catch(err){message(err.message,true)}finally{button.disabled=false}
+};
 function renderWalls(s){
  const walls=s.wallpapers||[],list=$('wallList');
  $('wallCount').textContent='วอลเปเปอร์ · ตั้งเปิดขาย '+walls.filter(w=>w.enabled).length+' / '+walls.length+' ภาพ';
