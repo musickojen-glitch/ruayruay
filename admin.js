@@ -5,7 +5,7 @@ function message(text,error=false){$('globalMessage').textContent=text;$('global
 async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const data=await r.json();if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function element(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
-async function loadSetup(){const s=await api('status');$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===9900?'ปฏิทิน 2570 · 99 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 99 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
+async function loadSetup(){const s=await api('status');renderWalls(s);$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===9900?'ปฏิทิน 2570 · 99 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 99 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
 async function loadOrders(){const data=await api('orders?status='+$('statusFilter').value);$('orderList').replaceChildren();if(!data.orders.length)$('orderList').append(element('p','ยังไม่มีรายการในสถานะนี้','muted'));for(const o of data.orders){const b=element('button',(o.is_test?'[ทดสอบ] ':'')+money(o.total_satang)+(o.sent_at?' · ส่งแล้ว':o.status==='paid'?' · รอส่ง':''),'order-button');b.append(element('small',o.id),element('small',new Date(o.created_at).toLocaleString('th-TH')));b.onclick=()=>openOrder(o.id).catch(e=>message(e.message,true));$('orderList').append(b)}}
 function input(label,type,id,value=''){const l=element('label',label),i=document.createElement('input');i.type=type;i.id=id;i.value=value;l.append(i);return l}
 function checkbox(label,id){return input(label,'checkbox',id)}
@@ -84,3 +84,22 @@ $('disableSales').onclick=async()=>{try{await post('settings',{enabled:false});a
 loadSetup().then(loadOrders).then(()=>message('พร้อมตรวจคำสั่งซื้อ')).catch(e=>message(e.message,true));
 
 $("testCheckout").onclick=async()=>{try{await post("test-checkout",{enabled:true});location.assign("/")}catch(e){message(e.message,true)}};
+
+function renderWalls(s){
+ const walls=s.wallpapers||[],list=$('wallList');
+ $('wallCount').textContent='วอลเปเปอร์ · ตั้งเปิดขาย '+walls.filter(w=>w.enabled).length+' / '+walls.length+' ภาพ';
+ list.replaceChildren();
+ for(const w of walls){
+  const line=element('p',w.id+' · '+w.title+' '),button=element('button',w.enabled?'ปิดขาย':'เปิดขาย 9 บาท');
+  button.type='button';button.disabled=s.deliveryMode!=='manual';
+  button.onclick=async()=>{
+   if(!confirm(w.id+' '+w.title+'\n'+(w.enabled?'ปิดรับคำสั่งซื้อใหม่สำหรับภาพนี้?':'ตรวจต้นฉบับ 4K ใน Drive แล้ว พร้อมแชร์ให้ผู้ซื้อและเปิดขาย 9 บาท?')))return;
+   button.disabled=true;
+   try{
+    await post('wallpapers',{id:w.id,enabled:!w.enabled,originalVerified:!w.enabled});
+    w.enabled=!w.enabled;renderWalls(s);message(w.id+(w.enabled?' ตั้งเปิดขายแล้ว':' ปิดขายแล้ว'));
+   }catch(e){message(e.message,true);button.disabled=false}
+  };
+  line.append(button);list.append(line);
+ }
+}

@@ -174,6 +174,59 @@ function jpegSize(bytes) {
 async function prepared(env,s){
  return !!(s.payment_recipient?.trim() === 'เจนณรงค์ วัชรสวัสดิ์'&&s.payment_qr_key&&qrTypes.has(s.qr_digest)&&s.calendar_release===edition&&await bookReady(env));
 }
+const wallpapers=new Map(Object.entries({
+  "RR-001": "ต้นไม้ทองคำแห่งโชคลาภ",
+  "RR-002": "เจ้าแม่กวนอิมประทานพร",
+  "RR-003": "สวนเมเปิลแห่งความสงบ",
+  "RR-004": "ช้างมงคลนำโชค",
+  "RR-005": "สะพานบุปผาแห่งความสุข",
+  "RR-006": "อาชามงคลสามสี",
+  "RR-007": "พระพุทธองค์แสงทอง",
+  "RR-008": "พระยิ้มทองคำแห่งความมั่งคั่ง",
+  "RR-009": "จันทราสีม่วงเหนือสายน้ำ",
+  "RR-010": "ปลาคาร์ปทองทะยานทรัพย์",
+  "RR-011": "คางคกทองเรียกเงิน",
+  "RR-012": "จันทราแห่งโชคลาภ",
+  "RR-013": "มังกรเพลิงทอง",
+  "RR-014": "มังกรทองทะยานฟ้า",
+  "RR-015": "มรกตเรียกทรัพย์",
+  "RR-016": "เรือสำเภาทองเรียกทรัพย์",
+  "RR-017": "ต้นไม้ทองคำเรียกทรัพย์",
+  "RR-018": "พระสังกัจจายน์ทองคำประทานทรัพย์",
+  "RR-019": "แสงธรรมเปิดทางชีวิต",
+  "RR-020": "คู่ปักษาเคียงฝัน",
+  "RR-021": "ครอบครัวช้างแห่งความสุข",
+  "RR-022": "มังกรทองไข่มุกแห่งความหวัง",
+  "RR-023": "กวางคู่เคียงทางแห่งความหวัง",
+  "RR-024": "พยัคฆ์ผู้พิทักษ์ดวงใจ",
+  "RR-025": "พุทธบารมีแห่งรุ่งอรุณ",
+  "RR-D1-01": "วันอาทิตย์_ครุฑสุริยันแห่งความกล้าหาญ",
+  "RR-D1-02": "วันอาทิตย์_ราชสีห์สุริยันแห่งความมั่นใจ",
+  "RR-D1-03": "วันอาทิตย์_แสงธรรมสุริยันแห่งความหวัง",
+  "RR-D3-01": "วันอังคาร_บัวชมพูแห่งความหวัง",
+  "RR-D3-02": "วันอังคาร_แสงใจไม่ยอมแพ้",
+  "RR-D3-03": "วันอังคาร_ศรัทธาพาใจเบ่งบาน",
+  "RR-D4-01": "วันพุธ_พฤกษามรกตแห่งการเติบโต",
+  "RR-D4-02": "วันพุธ_สายน้ำแห่งโอกาส",
+  "RR-D4-03": "วันพุธ_นาคามรกตแห่งความมั่นคง",
+  "RR-D5-01": "วันพฤหัสบดี_แสงปัญญานำทาง",
+  "RR-D5-02": "วันพฤหัสบดี_เส้นทางแห่งปัญญา",
+  "RR-D5-03": "วันพฤหัสบดี_รุ่งอรุณแห่งความเพียร",
+  "RR-D6-01": "วันศุกร์_ทะเลครามแห่งความสุข",
+  "RR-D6-02": "วันศุกร์_ลักษมีบุปผาแห่งความรัก",
+  "RR-D6-03": "วันศุกร์_จันทราแห่งรักและความหวัง",
+  "RR-D7-01": "วันเสาร์_ผู้พิทักษ์แห่งความกล้าหาญ",
+  "RR-D7-02": "วันเสาร์_จันทราแห่งใจมั่นคง",
+  "RR-D7-03": "วันเสาร์_นาคาม่วงแห่งความเพียร",
+  "RR-D8-01": "พุธกลางคืน_ราหูแห่งการเปลี่ยนผ่าน",
+  "RR-D8-02": "พุธกลางคืน_ราหูแห่งสติและการเริ่มใหม่",
+  "RR-D8-03": "พุธกลางคืน_พลังใจเหนือเงาราหู"
+}));
+async function availableWalls(env,s){
+ if(!manualDelivery(env)||![...wallpapers.keys()].some(id=>s['wall:'+id]==='on'))return [];
+ const rows=await env.DB.prepare('SELECT id FROM rr_products WHERE price_satang=900').all();
+ return rows.results.map(p=>p.id).filter(id=>wallpapers.has(id)&&s['wall:'+id]==='on');
+}
 async function bookReady(env){return manualDelivery(env)&&!!await env.DB.prepare("SELECT id FROM rr_products WHERE id=? AND price_satang=9900 AND ready=1").bind('rr-calendar-2570').first()}
 function validId(id) { return id==='rr-calendar-2570'|| /^RR-(?:\d{3}|D[1-8]-\d{2})$/.test(id); }
 async function audit(env,action,orderId,detail='') { return env.DB.prepare('INSERT INTO rr_audit(id,action,order_id,detail,created_at) VALUES (?,?,?,?,?)').bind(uid(),action,orderId,detail,now()).run(); }
@@ -246,7 +299,7 @@ async function dispatch(request,env,headers) {
  if(method!=='GET'&&request.headers.get('Origin')!==url.origin)fail(403,'กรุณาทำรายการจากเว็บไซต์ร้านเท่านั้น');
  if(path==='config'&&method==='GET') {
   if(!env.DB||(!manualDelivery(env)&&!env.FILES)||!credentialsReady(env))return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านยังไม่เปิดรับชำระเงินจริง'});
-  try{const l=await checkoutAvailability(env,request);return json({calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
+  try{const l=await checkoutAvailability(env,request);return json({wallpaperIds:l.enabled?await availableWalls(env,l.settings):[],calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
  }
  requireSetup(env);
  if(path==='admin/logout'&&method==='POST'){
@@ -267,7 +320,19 @@ async function dispatch(request,env,headers) {
   }
   if(path==='admin/calendar'&&method==='PUT')return installBook(request,env);
   if(path==='admin/test-checkout'&&method==='POST'){const b=await bodyJson(request);headers.push(sessionHeader('test',b.enabled?await signedCookie(env,'test','owner',1800):'',b.enabled?1800:0));return json({ok:true})}
-  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,products:rows.results})}
+  if(path==='admin/wallpapers'&&method==='POST'){
+   const {id,enabled,originalVerified}=await bodyJson(request);
+   if(!manualDelivery(env)||!wallpapers.has(id)||typeof enabled!=='boolean'||(enabled&&originalVerified!==true))fail(400,'กรุณาตรวจไฟล์ต้นฉบับก่อนเปิดขาย');
+   const row=await env.DB.prepare('SELECT price_satang FROM rr_products WHERE id=?').bind(id).first();
+   if(enabled&&row&&row.price_satang!==900)fail(409,'ราคาสินค้าไม่ตรง 9 บาท');
+   await env.DB.batch([
+    ...(enabled?[env.DB.prepare('INSERT OR IGNORE INTO rr_products(id,title,price_satang) VALUES(?,?,900)').bind(id,wallpapers.get(id))]:[]),
+    putSetting(env,'wall:'+id,enabled?'on':'off'),
+    env.DB.prepare('INSERT INTO rr_audit(id,action,order_id,detail,created_at) VALUES (?,?,NULL,?,?)').bind(uid(),enabled?'wall_enabled':'wall_disabled',id,now())
+   ]);
+   return json({ok:true});
+  }
+  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,wallpapers:[...wallpapers].map(([id,title])=>({id,title,enabled:l.settings["wall:"+id]==="on"})),products:rows.results})}
   if(path==='admin/orders'&&method==='GET') {
    const status=url.searchParams.get('status')||'review';if(!['review','pending','paid','rejected','refunded'].includes(status))fail(400,'สถานะไม่ถูกต้อง');
    const rows=await env.DB.prepare('SELECT o.id,o.total_satang,o.status,o.created_at,o.receipt_id,o.is_test,f.sent_at FROM rr_orders o LEFT JOIN rr_fulfillments f ON f.order_id=o.id WHERE o.status=? ORDER BY o.created_at DESC LIMIT 100').bind(status).all();return json({orders:rows.results});
@@ -364,13 +429,17 @@ async function dispatch(request,env,headers) {
  }
  if(path==='orders'&&method==='POST') {
   const availability=await requireLive(env,request);await limit(request,env,'new-order',12);const owner=await guest(request,env,headers,true);const b=await bodyJson(request);
-  if(!Array.isArray(b.productIds)||b.productIds.length!==1||b.productIds[0]!==BOOK)fail(400,'เปิดรับเฉพาะปฏิทิน 2570 หนึ่งชุด');
+  if(!Array.isArray(b.productIds)||!b.productIds.length||b.productIds.length>wallpapers.size||new Set(b.productIds).size!==b.productIds.length)fail(400,'ตรวจสอบรายการสินค้า');
+  const calendar=b.productIds.includes(BOOK);
+  if(calendar&&b.productIds.length!==1)fail(400,'แยกสั่งปฏิทินและวอลเปเปอร์');
+  if(!calendar&&(!manualDelivery(env)||b.productIds.some(id=>!wallpapers.has(id)||availability.settings['wall:'+id]!=='on')))fail(400,'บางภาพยังไม่เปิดขาย');
   if(typeof b.requestId!=='string'||!/^[-a-f0-9]{36}$/.test(b.requestId))fail(400,'รหัสคำขอไม่ถูกต้อง');
-  if(!await bookReady(env)||b.contact?.method!=='email')fail(409,'กรุณาใช้อีเมลสำหรับรับสิทธิ์ปฏิทิน');
+  if((calendar&&!await bookReady(env))||b.contact?.method!=='email')fail(409,'กรุณาตรวจสินค้าและใช้อีเมลสำหรับรับสินค้า');
   const contact=contactDetails(b);
   const ids=[...new Set(b.productIds)].sort();const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();
   if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))!==JSON.stringify(ids))fail(409,'คำขอเดิมมีสินค้าไม่ตรงกัน');const view=await orderView(env,previous,its);if(contact&&JSON.stringify(contact)!==JSON.stringify(view.contact))fail(409,'ช่องทางรับไฟล์ต่างจากรายการเดิม กรุณาสร้างรายการใหม่');return json(view)}
   const products=(await env.DB.prepare('SELECT * FROM rr_products WHERE '+(manualDelivery(env)?'':'ready=1 AND original_key IS NOT NULL AND ')+'id IN ('+ids.map(()=>'?').join(',')+') ORDER BY id').bind(...ids).all()).results;
+  if(!calendar&&products.some(p=>p.price_satang!==900))fail(409,"ราคาวอลเปเปอร์ไม่ตรง 9 บาท");
   if(products.some(p=>p.id==='rr-calendar-2570'&&(!p.ready||p.price_satang!==9900)))fail(409,'กรุณาตรวจสอบราคาปฏิทิน');if(products.length!==ids.length)fail(409,'บางภาพยังไม่พร้อมส่ง กรุณาเลือกภาพอื่น');
   if(!manualDelivery(env))for(const p of products)if(!await env.FILES.head(p.original_key))fail(503,'ไฟล์สินค้าบางภาพยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
   const id=uid(),time=now(),total=products.reduce((sum,p)=>sum+p.price_satang,0);const order={id,owner_hash:owner,total_satang:total,status:'pending',created_at:time,expires_at:time+86400000,is_test:availability.isTest?1:0};
