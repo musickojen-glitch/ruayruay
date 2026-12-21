@@ -199,8 +199,14 @@ async function fileResponse(env,key,downloadName) {
 const hkOrigin='https://huakathi.com',rrOrigin='https://ruayruay.huakathi.com';
 const isToken=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 async function ownerCall(action,data){
- const r=await fetch(hkOrigin+'/api/rr-owner/'+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),12000);
+ let r;
+ try{
+  r=await fetch(hkOrigin+'/api/rr-owner/'+action,{method:'POST',redirect:'manual',signal:controller.signal,
   headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ }catch{fail(503,'เชื่อมต่อหัวกะทิไม่สำเร็จ โปรดแจ้งร้าน (SSO-TRANSPORT)')}
+ finally{clearTimeout(timer)}
  if(r.status===403)return {};
  if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))fail(503,'ติดต่อระบบหัวกะทิไม่ได้');
  return r.json();
@@ -223,7 +229,7 @@ async function ownerFlow(request,env,headers,path){
   if(!isToken(code))fail(403,'รหัสไม่ถูกต้อง');
   const {grant}=await ownerCall('exchange',{code,verifier});
   if(!isToken(grant))fail(403,'ไม่สามารถยืนยันสิทธิ์เจ้าของร้าน');
-  await audit(env,'owner_login',null);
+  try{await audit(env,'owner_login',null)}catch{fail(503,'บันทึกการเข้าระบบไม่สำเร็จ (SSO-AUDIT)')}
   headers.push(sessionHeader('test','',0),sessionHeader('admin',await signedCookie(env,'admin',grant,7200),7200));
   return new Response(null,{status:303,headers:{Location:rrOrigin+'/admin'}});
  }
