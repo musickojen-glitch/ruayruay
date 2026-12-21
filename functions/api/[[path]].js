@@ -411,10 +411,33 @@ const originals=new Map(Object.entries({
 }));
 const wallPart=(id,i)=>'wall4k/'+id+'/'+i;
 const installed=(cfg,id)=>originals.has(id)&&cfg['jpg:'+id]===originals.get(id)[1];
+// Return SQLite blobs as hex rather than JSON arrays of hundreds of thousands of integers.
+const hexPairs=Array.from({length:256},(_,n)=>n.toString(16).padStart(2,'0'));
+function toHex(data){
+ if(data.toHex)return data.toHex();
+ let out='';
+ for(let i=0;i<data.length;i+=8192){
+  const parts=[];
+  for(let j=i;j<Math.min(i+8192,data.length);j++)parts.push(hexPairs[data[j]]);
+  out+=parts.join('');
+ }
+ return out;
+}
+async function getWallChunk(env,key){
+ const row=await env.DB.prepare('SELECT hex(data) AS payload FROM rr_small_files WHERE key=?').bind(key).first();
+ if(!row)return null;
+ if(Uint8Array.fromHex)return {body:Uint8Array.fromHex(row.payload)};
+ const text=row.payload,body=new Uint8Array(text.length/2);
+ for(let i=0;i<body.length;i++){
+  const a=text.charCodeAt(i*2),b=text.charCodeAt(i*2+1);
+  body[i]=(a>64?a-55:a-48)*16+(b>64?b-55:b-48);
+ }
+ return {body};
+}
 async function loadWall(env,id){
  const [size,digest]=originals.get(id),data=new Uint8Array(size);
  for(let n=0;n<size;n+=700000){
-  const chunk=await files(env).get(wallPart(id,n/700000));
+  const chunk=await getWallChunk(env,wallPart(id,n/700000));
   if(!chunk||chunk.body.length!==Math.min(size-n,700000))fail(503,'ไฟล์ไม่ครบ กรุณาติดต่อร้าน');
   data.set(chunk.body,n);
  }
@@ -428,8 +451,14 @@ async function saveWall(env,request,id,index){
  const key=wallPart(id,index),length=Math.min(size-index*700000,700000);
  const data=await boundedBody(request,length);
  if(data.length!==length||await hash(data)!==parts[index])fail(400,'ไฟล์ไม่ตรงต้นฉบับ '+id);
- await env.DB.prepare('INSERT INTO rr_small_files(key,mime,size_bytes,data) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,size_bytes=excluded.size_bytes').bind(key,'application/octet-stream',length,data.buffer).run();
- const saved=await files(env).get(key);
+ const insert=expr=>env.DB.prepare('INSERT INTO rr_small_files(key,mime,size_bytes,data) VALUES (?,?,?,'+expr+') ON CONFLICT(key) DO UPDATE SET data=excluded.data,size_bytes=excluded.size_bytes');
+ try{
+  await insert('unhex(?)').bind(key,'application/octet-stream',length,toHex(data)).run();
+ }catch(e){
+  if(!String(e).includes('no such function'))throw e;
+  await insert('?').bind(key,'application/octet-stream',length,data.buffer).run();
+ }
+ const saved=await getWallChunk(env,key);
  if(!saved||await hash(saved.body)!==parts[index])fail(503,'อ่านกลับไม่สำเร็จ');
  if(index===parts.length-1){
   const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM rr_small_files WHERE key GLOB ?").bind('wall4k/'+id+'/*').first();
@@ -541,6 +570,11 @@ async function dispatch(request,env,headers) {
   }
   if(path==='admin/calendar'&&method==='PUT')return installBook(request,env);
   if(path==='admin/test-checkout'&&method==='POST'){const b=await bodyJson(request);headers.push(sessionHeader('test',b.enabled?await signedCookie(env,'test','owner',1800):'',b.enabled?1800:0));return json({ok:true})}
+  const inspectWall=path.match(/^admin\/verify4k\/([A-Z0-9-]+)$/);
+  if(inspectWall&&method==='GET'&&originals.has(inspectWall[1])){
+   const bytes=await loadWall(env,inspectWall[1]);
+   return json({ok:true,size:bytes.length});
+  }
   const wallUpload=path.match(/^admin\/wall4k\/([A-Z0-9-]+)\/([0-9])$/);
   if(wallUpload&&method==='POST'&&manualDelivery(env)&&originals.has(wallUpload[1]))return saveWall(env,request,wallUpload[1],Number(wallUpload[2]));
   if(path==='admin/launch168'&&method==='POST'){
