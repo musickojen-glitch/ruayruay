@@ -222,6 +222,218 @@ const wallpapers=new Map(Object.entries({
   "RR-D8-02": "พุธกลางคืน_ราหูแห่งสติและการเริ่มใหม่",
   "RR-D8-03": "พุธกลางคืน_พลังใจเหนือเงาราหู"
 }));
+// Pinned dimensions verified against the private 4K originals. No public storage URLs.
+const originals=new Map(Object.entries({
+ "RR-001": [
+  3610843,
+  "58a581b455da2e06bc691dff25ce45743f5cfe9553fdc5ecd0b717f2125f822c"
+ ],
+ "RR-002": [
+  3430379,
+  "9fbe271a6d0935d4b63c8cf5e9b9115fe34cd3129f39ccc343d4512598fd70c5"
+ ],
+ "RR-003": [
+  3539649,
+  "5401f86fb9f4bfe676b56da1c0b4c23d6bf1c10afb1c09ea6b8e38379cde66ac"
+ ],
+ "RR-004": [
+  3636196,
+  "600f24aaa504acd2e009dd4fd426dd7b383db06063b695c8a081ac9cf2f7f86c"
+ ],
+ "RR-005": [
+  3749523,
+  "f5dfd68bad8bc1cbf079f113668e7232a738716b9b58ae926c0218c281311524"
+ ],
+ "RR-006": [
+  3577569,
+  "fcc49ebf994907df2d2ca2a1b0bae0743f9ac2a949c0354cdd5f2f6e5f116cbe"
+ ],
+ "RR-007": [
+  3607495,
+  "3bea918e694fadd96f930cb1a9898ac0f0665d847ff8a3152b1abbeea01f3d23"
+ ],
+ "RR-008": [
+  3486433,
+  "c9d0c8a62070357b835aa2758ccb15d357f9b16e810e6b246669eeb64cfce4a1"
+ ],
+ "RR-009": [
+  3480996,
+  "45dbcc1a313c090509462b47a384647865e61349fc4b1d798d6d08ffef826173"
+ ],
+ "RR-010": [
+  3660483,
+  "482ed5b7702ae9d3e93e2f794877a38107365eb1c1c5112d50c34c9478fa8b05"
+ ],
+ "RR-011": [
+  3648041,
+  "46e59572adf032036f782f44aea119241072f36714562bd811f5d2babe230a0f"
+ ],
+ "RR-012": [
+  3485489,
+  "84509a32df09f26bb70c8deefaa04aeb142ee30459c15ea83b482d7e03662f0a"
+ ],
+ "RR-013": [
+  3753123,
+  "79a1db7c89c0fb5b5a90d94736ac90c0eb5a4b279c1541f6b1ebd7f989429ea5"
+ ],
+ "RR-014": [
+  3430233,
+  "05ebc6a1b56c4fc112a6c195810b0c0adfd2ff242e0c628415e3b27cd05972ea"
+ ],
+ "RR-015": [
+  3669367,
+  "b3074713d01620975896da96e0f0d26c6ddf57ee70c36f126d6cbfbe8f29216c"
+ ],
+ "RR-016": [
+  2581702,
+  "71d495e66a825b9c65fb49584c07fcbeff4cfa456ed695bd1072c902c6205277"
+ ],
+ "RR-017": [
+  3483708,
+  "e5e0004ae2b3a906420dd88340f32b752aec90ec6ac710fd7a3083c6125413d7"
+ ],
+ "RR-018": [
+  2433327,
+  "96c9af2a675042d2c5ed1cc68667c97d31baba1cc0e5374f28cb712c379b118a"
+ ],
+ "RR-019": [
+  3788471,
+  "d65462efede06f318f7cf952f85c4fdfe899cbdfd6932418dfeb08262e492496"
+ ],
+ "RR-020": [
+  3469899,
+  "3b3c0522eb9381a186cd4a579211d0d73ebf8702b3961122f6cdfc2486e10e8a"
+ ],
+ "RR-021": [
+  3535422,
+  "d171b1404e96329ac23f992c1b920bc4d566d0cb37e736dfd338ca756422a3e8"
+ ],
+ "RR-022": [
+  3550729,
+  "59f2cd15154a4788f9192b31f389779ee8cf28d2214bc9713935f2c6e941239b"
+ ],
+ "RR-023": [
+  3443514,
+  "a0e10665553c7133e50e33d7acd7e1728ee82d7ba09368bd79233033223c75c1"
+ ],
+ "RR-024": [
+  3588458,
+  "8f7cfcee7f69636e52ae0e12c81560f2983c175e5eb1abbf066f28b121bc9c58"
+ ],
+ "RR-025": [
+  3519206,
+  "b0c0e7c8e2181d09033ef8ab6b025bc5088a9bfa88d0b7577d3f5faf3eadd401"
+ ],
+ "RR-D1-01": [
+  2688558,
+  "c3e802e0775acc0bf3a9c11c5f2025da86d6c91b94546ec082fff8f8aeb4c299"
+ ],
+ "RR-D1-02": [
+  2622507,
+  "44fb1252727b47ca869c1faf63990aedf3a0912404153290e8da6918f1c3db06"
+ ],
+ "RR-D1-03": [
+  2869725,
+  "0a2041b5ed71aa13af4c8567535cfa5a5c7c9306b2c01c875e68d943204dece2"
+ ],
+ "RR-D3-01": [
+  3678762,
+  "526444708bb9ba9a7bdf2cde1c25508234fe686ae5997ecab299e5d0535bd2e8"
+ ],
+ "RR-D3-02": [
+  2878747,
+  "222e511217f5f470e74bf219753399f3d4978fe1ae5ceda37f08ee05210db027"
+ ],
+ "RR-D3-03": [
+  2390612,
+  "9b9db26ca263a301ea75194146c27a4bc5c459f063e70c596251d3f532b43850"
+ ],
+ "RR-D4-01": [
+  2677408,
+  "23ba9c44d6794215a598c41824af4f5ade5097fed0abfdbe2e57fcaaaf08070d"
+ ],
+ "RR-D4-02": [
+  2733788,
+  "9ac4d9bd7848a26ec171141d3c2c1dbfcb97ea3495ffff19fb3065f82d5aa711"
+ ],
+ "RR-D4-03": [
+  3045722,
+  "cdeac194127c869e6326bfc5ad556c35d50aee494853397995475d3d15ec9ef5"
+ ],
+ "RR-D5-01": [
+  2732175,
+  "1e93ac67c83986e233c07fe93572681e38969ed1c3d6efeda2719b773fb0aa13"
+ ],
+ "RR-D5-02": [
+  2944141,
+  "7d378cf3909e43f68249663f0e6bbdbe048dc9fee8a3e0114c2ad3eb72f786d8"
+ ],
+ "RR-D5-03": [
+  3759307,
+  "5c7d8d700e3aeea2411e9fa67e611e80636d6d0532b56a4e17b0717a506527dd"
+ ],
+ "RR-D6-01": [
+  2540254,
+  "9ea7234cdc970f06485f192f9ba25bedc8b2c8d21757703cddb8a8a777b327df"
+ ],
+ "RR-D6-02": [
+  3610110,
+  "41b9183f2374cf175603febcf16b6e70d1ce18e1e979ecf9ccf272380d6b858e"
+ ],
+ "RR-D6-03": [
+  3916527,
+  "e819a89ed68bb88068610125515cd555816c8d74ee258895b80bb88e60a1fb99"
+ ],
+ "RR-D7-01": [
+  2865293,
+  "c6052d2614473ee4d38e33fbd219e4e33371fbd13b9825f0f3c6c159be68c1f0"
+ ],
+ "RR-D7-02": [
+  2667842,
+  "bbc1f20c19988e45df7bc34990198c88437204642abbb462ca6a1defe487399f"
+ ],
+ "RR-D7-03": [
+  3552212,
+  "2e850390bf0e3f4cad1a79881666b924ffd02e63ab5ebf6baac706a6583e5083"
+ ],
+ "RR-D8-01": [
+  3862450,
+  "14637bc1476e85d791935d9345a668c91997e6092fad3bf6eb7d8a17b57e8ad9"
+ ],
+ "RR-D8-02": [
+  2511600,
+  "76d1cb6f007d424c6b2d1a57d06e7e45973f8e7eaf177b24ba7cbee6fd6378e9"
+ ],
+ "RR-D8-03": [
+  2951577,
+  "609e62a5883cf59994f86442d16951924d3dac7eee06c012b8d37710019cc0d6"
+ ]
+}));
+const wallPart=(id,i)=>'wall4k/'+id+'/'+i;
+const installed=(cfg,id)=>originals.has(id)&&cfg['jpg:'+id]===originals.get(id)[1];
+async function loadWall(env,id){
+ const [size,digest]=originals.get(id),data=new Uint8Array(size);
+ for(let n=0;n<size;n+=700000){
+  const chunk=await files(env).get(wallPart(id,n/700000));
+  if(!chunk||chunk.body.length!==Math.min(size-n,700000))fail(503,'ไฟล์ไม่ครบ กรุณาติดต่อร้าน');
+  data.set(chunk.body,n);
+ }
+ if(await hash(data)!==digest)fail(503,'ตรวจไฟล์ไม่ผ่าน กรุณาติดต่อร้าน');
+ return data;
+}
+async function saveWall(env,request,id){
+ const [size,digest]=originals.get(id),data=await boundedBody(request,size);
+ if(data.length!==size||await hash(data)!==digest)fail(400,'ไฟล์ไม่ตรงต้นฉบับ '+id);
+ const writes=[];
+ for(let n=0;n<size;n+=700000){
+  const chunk=data.slice(n,n+700000);
+  writes.push(env.DB.prepare('INSERT INTO rr_small_files(key,mime,size_bytes,data) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,size_bytes=excluded.size_bytes').bind(wallPart(id,n/700000),'application/octet-stream',chunk.length,chunk.buffer));
+ }
+ await env.DB.batch(writes);
+ await loadWall(env,id);
+ await putSetting(env,'jpg:'+id,digest).run();
+ return json({ok:true,id});
+}
 async function availableWalls(env,s){
  if(!manualDelivery(env)||![...wallpapers.keys()].some(id=>s['wall:'+id]==='on'))return [];
  const rows=await env.DB.prepare('SELECT id FROM rr_products WHERE price_satang=900').all();
@@ -241,6 +453,10 @@ async function orderView(env,order,items) {
  const result=safeOrder(order,items);result.deliveryMode=items.every(x=>x.original_key==='manual')?'manual':'automatic';
  if(result.deliveryMode==='manual'){result.contact=await env.DB.prepare('SELECT method,value FROM rr_contacts WHERE order_id=?').bind(order.id).first();result.fulfillment=await env.DB.prepare('SELECT sent_at AS sentAt,note FROM rr_fulfillments WHERE order_id=?').bind(order.id).first()}
  if(result.deliveryMode==='manual'&&order.status==='paid')result.driveLinks=(await env.DB.prepare('SELECT product_id AS productId,url FROM rr_drive_deliveries WHERE order_id=? ORDER BY product_id').bind(order.id).all()).results;
+ if(order.status==='paid'&&manualDelivery(env)&&items.length&&items.every(i=>originals.has(i.product_id))){
+  const cfg=await settings(env);
+  result.autoWall=items.every(i=>installed(cfg,i.product_id));
+ }
  return result;
 }
 function contactDetails(b) {
@@ -299,7 +515,7 @@ async function dispatch(request,env,headers) {
  if(method!=='GET'&&request.headers.get('Origin')!==url.origin)fail(403,'กรุณาทำรายการจากเว็บไซต์ร้านเท่านั้น');
  if(path==='config'&&method==='GET') {
   if(!env.DB||(!manualDelivery(env)&&!env.FILES)||!credentialsReady(env))return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านยังไม่เปิดรับชำระเงินจริง'});
-  try{const l=await checkoutAvailability(env,request);return json({calendarPriceSatang:(await env.DB.prepare('SELECT price_satang FROM rr_products WHERE id=?').bind(BOOK).first())?.price_satang,wallpaperIds:l.enabled?await availableWalls(env,l.settings):[],calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
+  try{const l=await checkoutAvailability(env,request);return json({autoWallIds:[...originals.keys()].filter(id=>installed(l.settings,id)),calendarPriceSatang:(await env.DB.prepare('SELECT price_satang FROM rr_products WHERE id=?').bind(BOOK).first())?.price_satang,wallpaperIds:l.enabled?await availableWalls(env,l.settings):[],calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
  }
  requireSetup(env);
  if(path==='admin/logout'&&method==='POST'){
@@ -320,6 +536,8 @@ async function dispatch(request,env,headers) {
   }
   if(path==='admin/calendar'&&method==='PUT')return installBook(request,env);
   if(path==='admin/test-checkout'&&method==='POST'){const b=await bodyJson(request);headers.push(sessionHeader('test',b.enabled?await signedCookie(env,'test','owner',1800):'',b.enabled?1800:0));return json({ok:true})}
+  const wallUpload=path.match(/^admin\/wall4k\/([A-Z0-9-]+)$/);
+  if(wallUpload&&method==='POST'&&manualDelivery(env)&&originals.has(wallUpload[1]))return saveWall(env,request,wallUpload[1]);
   if(path==='admin/launch168'&&method==='POST'){
    const b=await bodyJson(request),l=await live(env);
    if(!l.enabled||!manualDelivery(env)||b.confirmedCount!==46||wallpapers.size!==46||b.priceSatang!==16800||l.settings.launch168)fail(409,'ตรวจสถานะร้านและการเปิดขาย');
@@ -347,7 +565,7 @@ async function dispatch(request,env,headers) {
    ]);
    return json({ok:true});
   }
-  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,launched168:!!l.settings.launch168,wallpapers:[...wallpapers].map(([id,title])=>({id,title,enabled:l.settings["wall:"+id]==="on"})),products:rows.results})}
+  if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,installedIds:[...originals.keys()].filter(id=>installed(l.settings,id)),launched168:!!l.settings.launch168,wallpapers:[...wallpapers].map(([id,title])=>({id,title,enabled:l.settings["wall:"+id]==="on"})),products:rows.results})}
   if(path==='admin/orders'&&method==='GET') {
    const status=url.searchParams.get('status')||'review';if(!['review','pending','paid','rejected','refunded'].includes(status))fail(400,'สถานะไม่ถูกต้อง');
    const rows=await env.DB.prepare('SELECT o.id,o.total_satang,o.status,o.created_at,o.receipt_id,o.is_test,f.sent_at FROM rr_orders o LEFT JOIN rr_fulfillments f ON f.order_id=o.id WHERE o.status=? ORDER BY o.created_at DESC LIMIT 100').bind(status).all();return json({orders:rows.results});
@@ -461,6 +679,22 @@ async function dispatch(request,env,headers) {
   const id=uid(),time=now(),total=products.reduce((sum,p)=>sum+p.price_satang,0);const order={id,owner_hash:owner,total_satang:total,status:'pending',created_at:time,expires_at:time+86400000,is_test:availability.isTest?1:0};
   try{await env.DB.batch([env.DB.prepare('INSERT INTO rr_orders(id,owner_hash,request_id,total_satang,status,created_at,expires_at,is_test) VALUES (?,?,?,?,?,?,?,?)').bind(id,owner,b.requestId,total,'pending',time,order.expires_at,order.is_test),...products.map(p=>env.DB.prepare('INSERT INTO rr_order_items(order_id,product_id,title,unit_price_satang,original_key) VALUES (?,?,?,?,?)').bind(id,p.id,p.title,p.price_satang,manualDelivery(env)?'manual':p.original_key)),...(contact?[env.DB.prepare('INSERT INTO rr_contacts(order_id,method,value) VALUES (?,?,?)').bind(id,contact.method,contact.value)]:[])])}catch{const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))===JSON.stringify(ids)){const view=await orderView(env,previous,its);if(!contact||JSON.stringify(contact)===JSON.stringify(view.contact))return json(view)}}fail(409,'กรุณาลองสร้างคำสั่งซื้อใหม่')}
   return json(await orderView(env,order,await orderItems(env,id)),201);
+ }
+ const wallGet=path.match(/^orders\/([a-f0-9-]+)\/wall4k\/([A-Z0-9-]+)$/);
+ if(wallGet&&method==='GET'&&manualDelivery(env)){
+  const [,orderId,id]=wallGet,order=await ownedOrder(request,env,orderId,headers);
+  if(order.is_test)await admin(request,env);
+  if(order.status!=='paid'||!originals.has(id))fail(403,'ยังไม่มีสิทธิ์ดาวน์โหลด');
+  await limit(request,env,'wall4k',100);
+  const permitted=()=>env.DB.prepare(`SELECT 1 FROM rr_orders o JOIN rr_order_items i ON i.order_id=o.id
+    JOIN rr_payments p ON p.order_id=o.id AND p.receipt_id=o.receipt_id AND p.amount_satang=o.total_satang
+    JOIN rr_settings s ON s.key=? AND s.value=?
+    WHERE o.id=? AND o.owner_hash=? AND o.status='paid' AND i.product_id=? AND i.unit_price_satang=900`)
+    .bind('jpg:'+id,originals.get(id)[1],orderId,order.owner_hash,id).first();
+  if(!await permitted())fail(403,'ไม่มีสิทธิ์รับภาพนี้');
+  const data=await loadWall(env,id);
+  if(!await permitted())fail(403,'สิทธิ์เปลี่ยนแปลง');
+  return new Response(data,{headers:{'Content-Type':'image/jpeg','Content-Disposition':'attachment; filename="'+id+'-4K.jpg"','Content-Length':String(data.length)}});
  }
  const match=path.match(/^orders\/([a-f0-9-]+)(?:\/(receipt|qr|downloads|calendar))?$/);
  if(match) {
