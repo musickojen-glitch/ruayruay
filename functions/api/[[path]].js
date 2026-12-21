@@ -145,7 +145,12 @@ async function openBook(env,order,request){
  const keys=purchased(item);
  const key=new URL(request.url).searchParams.get('variant')??(keys.length===1?keys[0]:null);
  if(!keys.includes(key))fail(403,'ไม่ได้ซื้อปฏิทินรุ่นนี้');
- return renderEdition(env,'calendar:'+order.id+(keys.length>1?':'+key:''),key==='classic'?null:key);
+ const result=await renderEdition(env,'calendar:'+order.id+(keys.length>1?':'+key:''),key==='classic'?null:key);
+ if(new URL(request.url).searchParams.get('download')==='1'){
+  result.headers.set('Content-Disposition','attachment; filename="RuayRuay-2570-'+key+'.html"');
+  result.headers.set('Content-Type','application/octet-stream');
+ }
+ return result;
 }
 async function renderEdition(env,scope,key){
  const source=key?await loadVariant(env,key):await loadBook(env);

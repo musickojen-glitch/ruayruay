@@ -21,7 +21,7 @@ function showCart(){activeOrder=null;$('orderSection').hidden=true;$('cartSectio
   message('กรุณากลับไปที่ตะกร้า แยกสั่งปฏิทินและเลือกเฉพาะภาพที่เปิดขาย ห้ามโอนเงิน');return;
  }
  if(selection.some(x=>x.variant)&&!config.calendarReady){$('contactFields').hidden=true;message('ปฏิทินอยู่ในตะกร้าแล้ว ยังไม่เปิดรับชำระเงิน กรุณาอย่าโอนเงิน');return}message(config.mode==='owner-test'?'ทดสอบส่วนตัวเจ้าของร้าน · QR เป็นบัญชีจริง ห้ามโอนเงินขณะทดสอบ':config.enabled?'เลือกยืนยันรายการเพื่อรับเลขคำสั่งซื้อและ QR':'ร้านยังไม่เปิดรับชำระเงินจริง กรุณาอย่าโอนเงิน')}
-async function refresh(){if(!activeOrder)return;const order=await api('orders/'+activeOrder.id);showOrder(order)}
+async function refresh(){if(!activeOrder)return;const id=activeOrder.id,order=await api('orders/'+id);if(activeOrder?.id===id)showOrder(order)}
 function showOrder(order){
  activeOrder=order;$('cartSection').hidden=true;$('orderSection').hidden=false;$('orderId').textContent='เลขคำสั่งซื้อ '+order.id;$('orderItems').replaceChildren(...order.items.map(x=>row(x.title,money(x.priceSatang))));$('orderTotal').textContent='รวม '+money(order.totalSatang);$('orderStatus').textContent=labels[order.status]||order.status;
  if(order.rejectionReason)$('orderStatus').textContent+=' · '+order.rejectionReason;
@@ -43,15 +43,27 @@ function showOrder(order){
  if(order.status==='paid'&&order.deliveryMode==='manual'&&order.driveLinks?.length){$('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;for(const item of order.items){const link=order.driveLinks.find(x=>x.productId===item.id);if(!link)continue;const el=row(item.title,'');const a=document.createElement('a');a.href=link.url;a.target='_blank';a.rel='noopener noreferrer';a.className='button';a.textContent='เปิดไฟล์ใน Google Drive ↗';el.append(a);$('downloadItems').append(el)}$('downloadItems').append(Object.assign(document.createElement('p'),{textContent:'เข้าสู่ Google ด้วยอีเมลที่ใช้สั่งซื้อ แล้วกดดาวน์โหลดใน Drive ลิงก์นี้เป็นรายไฟล์ ไม่มีลิงก์โฟลเดอร์คลังสินค้า'}));}
  if(order.status==='paid'&&order.items.some(i=>i.id==='rr-calendar-2570')){
   $('downloadPanel').hidden=false;$('manualDeliveryPanel').hidden=true;
-  $('downloadItems').replaceChildren(...order.items.map(item=>{
-   const open=document.createElement('a');open.className='button';open.textContent='เปิด '+item.title;
-   open.style.cssText='display:block;margin:10px 0;text-align:center';
+  const tip=document.createElement('p');
+  tip.textContent='กดเปิดใช้บนเว็บ หรือดาวน์โหลดไฟล์ HTML แล้วเปิดด้วยเบราว์เซอร์ บันทึกในไฟล์ที่ดาวน์โหลดจะแยกจากบันทึกบนเว็บ';
+  $('downloadItems').replaceChildren(tip,...order.items.map(item=>{
+   const group=document.createElement('section'), title=document.createElement('strong');
+   group.style.cssText='padding:14px 0;border-top:1px solid #c7ac78';
+   title.textContent=item.title;
+   const open=document.createElement('a'),download=document.createElement('a');
    open.href='/api/orders/'+order.id+'/calendar'+(item.variant?'?variant='+encodeURIComponent(item.variant):'');
-   return open
+   open.textContent='เปิดบนเว็บ';
+   download.href=open.href+(item.variant?'&':'?')+'download=1';
+   download.download='RuayRuay-2570-'+(item.variant||'calendar')+'.html';
+   download.textContent='ดาวน์โหลดไฟล์';
+   for(const link of [download,open]){
+    link.className='button';link.setAttribute('aria-label',link.textContent+' '+item.title);
+    link.style.cssText='display:block;box-sizing:border-box;margin:8px 0;text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:700;'+(link===download?'background:#671e43;color:#fff':'background:#f9eace;color:#522040');
+   }
+   group.append(title,download,open);return group;
   }));remember(order.id);
-  message('ร้านยืนยันการชำระแล้ว กรุณาเก็บเลขคำสั่งซื้อไว้ใช้กู้สิทธิ์');return;
+  message('ชำระเงินเรียบร้อยแล้ว ดาวน์โหลดได้ทันทีและกลับมาโหลดซ้ำได้จากประวัติคำสั่งซื้อในเบราว์เซอร์เดิม');return;
  }
- remember(order.id);message((order.isTest?'ทดสอบส่วนตัวเจ้าของร้าน · ':'')+(order.status==='paid'?(order.deliveryMode==='manual'?(order.driveLinks?.length?'ร้านเปิดไฟล์ที่ซื้อแล้ว กดเปิด Google Drive ด้านบนได้เลย':order.fulfillment?'ร้านบันทึกว่าส่งไฟล์แล้ว ตรวจช่องทางรับไฟล์ได้เลยครับ':'ร้านยืนยันเงินเข้าแล้ว รอร้านเปิดสิทธิ์ไฟล์ที่ซื้อ'):'ขอบคุณครับ ไฟล์ที่เลือกพร้อมให้ดาวน์โหลดแล้ว'):order.status==='review'?'ร้านได้รับหลักฐานแล้ว ไม่ต้องโอนซ้ำ':'ติดตามสถานะได้จากหน้านี้'));
+ remember(order.id);message((order.isTest?'ทดสอบส่วนตัวเจ้าของร้าน · ':'')+(order.status==='paid'?(order.deliveryMode==='manual'?(order.driveLinks?.length?'ร้านเปิดไฟล์ที่ซื้อแล้ว กดเปิด Google Drive ด้านบนได้เลย':order.fulfillment?'ร้านบันทึกว่าส่งไฟล์แล้ว ตรวจช่องทางรับไฟล์ได้เลยครับ':'ร้านยืนยันเงินเข้าแล้ว รอร้านเปิดสิทธิ์ไฟล์ที่ซื้อ'):'ขอบคุณครับ ไฟล์ที่เลือกพร้อมให้ดาวน์โหลดแล้ว'):order.status==='review'?'ร้านได้รับหลักฐานแล้ว เมื่อร้านอนุมัติ ปุ่มรับสินค้าจะปรากฏที่หน้านี้อัตโนมัติ ไม่ต้องโอนซ้ำ':'ติดตามสถานะได้จากหน้านี้'));
 }
 $('createOrder').onclick=async()=>{if(busy)return;busy=true;$('createOrder').disabled=true;try{if(config.deliveryMode==='manual'&&$('contactMethod').value!=='email')throw Error('กรุณาใช้อีเมลสำหรับกู้สิทธิ์');if(config.deliveryMode==='manual'&&!$('contactValue').reportValidity())return;const order=await post('orders',{...(selection.some(x=>x.variant)?{variants:selection.map(x=>x.variant)}:{}),quotedSatang:selection.reduce((n,p)=>n+p.priceTHB*100,0),productIds:selection.some(x=>x.variant)?['rr-calendar-2570']:selection.map(x=>x.id),requestId,...(config.deliveryMode==='manual'?{contact:{method:$('contactMethod').value,value:$('contactValue').value.trim()}}:{})});showOrder(order)}catch(e){message(e.message,true)}finally{busy=false;$('createOrder').disabled=!config.enabled||!selection.length||(selection.some(x=>x.variant)&&!config.calendarReady)}};
 $('receiptForm').onsubmit=async e=>{e.preventDefault();if(busy||!activeOrder)return;const file=$('receiptFile').files[0];if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size>10*1024*1024){message('กรุณาเลือก JPG / PNG ไม่เกิน 10 MB',true);return}busy=true;$('sendReceipt').disabled=true;try{const small=await window.prepareSmallImage(file);await api('orders/'+activeOrder.id+'/receipt',{method:'POST',headers:{'Content-Type':small.type},body:small});$('receiptFile').value='';await refresh()}catch(err){message(err.message,true)}finally{busy=false;$('sendReceipt').disabled=false}};
@@ -63,6 +75,7 @@ const calendars=Object.entries(names).map(([variant,name])=>({id:variant==='clas
 catalog.products=catalog.products.filter(p=>!calendars.some(c=>c.id===p.id)).concat(calendars);
 selection=catalog.products.filter(x=>Array.isArray(ids)&&ids.includes(x.id));$('cartSummary').replaceChildren(...selection.map(x=>row(x.name,money(x.priceTHB*100))));$('cartTotal').textContent='รวม '+selection.length+' รายการ · '+money(selection.reduce((n,x)=>n+x.priceTHB*100,0));showCart();const last=read('rr_last_order',null);if(last&&!new URLSearchParams(location.search).has('new')){try{showOrder(await api('orders/'+last))}catch(e){message(e.message,true)}}}catch(e){message(e.message,true)}
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&activeOrder?.status==='review')refresh().catch(()=>{})});
 setInterval(()=>{if(!document.hidden&&!busy&&(activeOrder?.status==='review'||(activeOrder?.status==='paid'&&!activeOrder.autoWall&&!activeOrder?.driveLinks?.length&&!activeOrder.items.some(i=>i.id==='rr-calendar-2570'))))refresh().catch(()=>{})},15000);init();
 
 $('contactMethod').onchange=()=>{const line=$('contactMethod').value==='line';$('contactValue').type=line?'text':'email';$('contactValue').placeholder=line?'LINE ID ที่เปิดให้ค้นหาได้':'you@example.com';$('contactValue').autocomplete=line?'off':'email';$('contactValue').value=''};
