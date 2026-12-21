@@ -106,8 +106,11 @@ async function entitled(env,order){
 async function openBook(env,order,request){
  await entitled(env,order);
  if(order.is_test)await admin(request,env);
+ return renderEdition(env,'calendar:'+order.id);
+}
+async function renderEdition(env,scope){
  const source=await loadBook(env);
- const namespace=await hash('calendar:'+order.id);
+ const namespace=await hash(scope);
  const html=source.replace("ids.length===7?'trial':'owner'","ids.length===7?'trial':'"+namespace+"'");
  if(html===source)fail(503,'ไม่พบพื้นที่จัดเก็บเฉพาะผู้ซื้อ');
  return new Response(html.replace('ฉบับเจ้าของ • ยังไม่เปิดขาย','ฉบับพรีเมียม • 365 วัน'),{headers:{'Content-Type':'text/html;charset=UTF-8','X-Robots-Tag':'noindex,nofollow','Cross-Origin-Opener-Policy':'same-origin',
@@ -255,6 +258,13 @@ async function dispatch(request,env,headers) {
  if(path==='recover'&&method==='POST')return recover(request,env,headers);
  if(path.startsWith('admin/')) {
   await admin(request,env);await limit(request,env,'admin',120);
+  if(path==='admin/calendar'&&method==='GET'){
+   const cfg=await settings(env);
+   if(!await prepared(env,cfg))fail(409,'สินค้าไม่พร้อม');
+   const qr=await files(env).get(cfg.payment_qr_key);
+   if(!qr||await hash(qr.body)!==cfg.qr_digest)fail(409,'ตรวจ QR ไม่ผ่าน');
+   return renderEdition(env,'calendar:owner-preview');
+  }
   if(path==='admin/calendar'&&method==='PUT')return installBook(request,env);
   if(path==='admin/test-checkout'&&method==='POST'){const b=await bodyJson(request);headers.push(sessionHeader('test',b.enabled?await signedCookie(env,'test','owner',1800):'',b.enabled?1800:0));return json({ok:true})}
   if(path==='admin/status'&&method==='GET') {const l=await live(env);const rows=await env.DB.prepare('SELECT id,title,price_satang,ready FROM rr_products ORDER BY id').all();return json({enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',environmentAllowsLive:env.LIVE_CHECKOUT_ENABLED==='true',prepared:await prepared(env,l.settings),hasQr:!!l.settings.payment_qr_key,recipient:l.settings.payment_recipient,products:rows.results})}
@@ -292,6 +302,7 @@ async function dispatch(request,env,headers) {
     if(!qr||await hash(qr.body)!==s.qr_digest)fail(409,'ตรวจ QR ไม่ผ่าน');
    }
    await env.DB.batch([putSetting(env,'checkout_release',b.enabled?edition:''),putSetting(env,'checkout_enabled',String(b.enabled))]);
+   headers.push(sessionHeader('test','',0));
    await audit(env,'checkout_'+(b.enabled?'enabled':'disabled'),null);return json({ok:true,enabled:b.enabled});
   }
   const match=path.match(/^admin\/orders\/([a-f0-9-]+)(?:\/(receipt|approve|reject|refund|fulfill|drive-links|recovery))?$/);
