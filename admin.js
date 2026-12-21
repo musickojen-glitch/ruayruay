@@ -88,7 +88,7 @@ $('uploadQr').onclick=async()=>{const f=$('qrFile').files[0];if(!f){message('เ
 $('uploadOriginals').onclick=async()=>{if(uploadBusy)return;const files=[...$('originalFiles').files];if(!files.length){message('เลือกไฟล์ต้นฉบับก่อน',true);return}uploadBusy=true;$('uploadOriginals').disabled=true;$('uploadLog').textContent='';let passed=0;for(const f of files){const match=f.name.match(/^(RR-(?:\d{3}|D[1-8]-\d{2}))(?:_|\.)/);if(!match){$('uploadLog').textContent+='ข้าม: '+f.name+' (ไม่มีรหัสสินค้า)\n';continue}try{await api('products/'+match[1]+'/original',{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:f});passed++;$('uploadLog').textContent+='พร้อมส่ง: '+match[1]+'\n'}catch(e){$('uploadLog').textContent+='ไม่สำเร็จ: '+match[1]+' · '+e.message+'\n'}}uploadBusy=false;$('uploadOriginals').disabled=false;try{await loadSetup()}catch{}message('นำเข้าพร้อมส่ง '+passed+' / '+files.length+' ภาพ',passed!==files.length)};
 $('enableSales').onclick=async()=>{try{await post('settings',{enabled:true,recipient,qrRecipientVerified:$('qrChecked').checked,fulfillmentTested:$('fulfillmentChecked').checked});await loadSetup();message('เปิดรับชำระเงินจริงแล้ว')}catch(e){message(e.message,true)}};
 $('disableSales').onclick=async()=>{try{await post('settings',{enabled:false});await loadSetup();message('หยุดรับคำสั่งซื้อใหม่แล้ว รายการเดิมยังติดตามได้')}catch(e){message(e.message,true)}};
-loadSetup().then(loadOrders).then(()=>message('พร้อมตรวจคำสั่งซื้อ')).catch(e=>message(e.message,true));
+loadSetup().then(loadOrders).then(()=>{message('พร้อมตรวจคำสั่งซื้อ');return lineStart()}).catch(e=>message(e.message,true));
 
 $("testCheckout").onclick=async()=>{try{await post("test-checkout",{enabled:true});location.assign("/")}catch(e){message(e.message,true)}};
 
@@ -166,4 +166,34 @@ $('uploadLiving').onclick=async function(){
  await api('living/'+key,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:f});
  m.textContent+=' • พร้อมขาย '+f.name
  }}catch(e){m.textContent+=' • '+e.message}finally{this.disabled=false}
+}
+
+async function lineRefresh(){
+ try{
+  const s=await api('line'),fmt=t=>t?new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่มี'
+  const last=s.history.find(x=>x.state!=='cancelled')
+  const health=s.backlog?'🟡 รอลองส่งใหม่ / อยู่ในคิว':last?.state==='failed'?'🔴 LINE ส่งไม่สำเร็จ':s.last?'🟢 LINE พร้อมใช้งาน':'⚪ ยังไม่ได้ทดสอบ LINE'
+  $('lineHealth').textContent=health+' · ส่งล่าสุด '+fmt(s.last)+' · รอตรวจ '+s.pending+' รายการ'+(last?.remaining!=null?' · โควตาก่อนส่ง '+last.remaining:'')
+  const kinds={new:'สลิปใหม่',test:'ทดสอบ',remind:'เตือนซ้ำ',daily:'สรุปยอด'}
+  const states={queued:'เข้าคิว',retry:'รอลองใหม่',sending:'กำลังส่ง',sent:'LINE รับแล้ว',cancelled:'ยกเลิก',failed:'ส่งไม่สำเร็จ'}
+  $('lineLog').replaceChildren(...s.history.map(x=>element('p',[fmt(x.updated),kinds[x.kind],states[x.state],x.reason||'', 'ลองส่ง '+x.tries+' ครั้ง'].join(' · '))))
+ }catch{$('lineHealth').textContent='🔴 ตรวจสถานะ LINE ไม่สำเร็จ'}
+}
+$('lineRefresh').onclick=lineRefresh
+$('lineTest').onclick=async()=>{
+ if(!confirm('ส่งข้อความทดสอบ LINE ถึงเจ้าของร้าน 1 ข้อความ?'))return
+ $('lineTest').disabled=true
+ try{await post('line-test',{confirm:true});await lineRefresh();setTimeout(lineRefresh,4000)}
+ catch(e){message(e.message,true)}finally{$('lineTest').disabled=false}
+}
+const targetOrder=location.hash.match(/^#order=([a-f0-9-]{36})$/)
+if(targetOrder)sessionStorage.setItem('rrFocus',targetOrder[1])
+async function lineStart(){
+ lineRefresh()
+ const id=sessionStorage.getItem('rrFocus')
+ if(id&&/^[a-f0-9-]{36}$/.test(id)){
+  sessionStorage.removeItem('rrFocus')
+  await openOrder(id)
+  $('orderDetail').scrollIntoView()
+ }
 }

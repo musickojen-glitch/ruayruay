@@ -586,7 +586,37 @@ async function ownerFlow(request,env,headers,path){
  fail(403,'กรุณาเริ่มจากหลังร้านรวยรวย');
 }
 
-async function dispatch(request,env,headers) {
+async function lineSetup(db){
+ await db.prepare(`CREATE TABLE IF NOT EXISTS rr_line(
+ job TEXT PRIMARY KEY,kind TEXT NOT NULL,ref TEXT NOT NULL,nonce TEXT UNIQUE,retry_id TEXT UNIQUE NOT NULL,
+ state TEXT DEFAULT 'queued',reason TEXT,remaining INTEGER,created INTEGER NOT NULL,updated INTEGER NOT NULL,
+ tries INTEGER DEFAULT 0,next_at INTEGER DEFAULT 0)`).run()
+}
+async function lineQueue(env,kind,ref){
+ const db=env.DB,t=now(),nonce=uid()
+ await lineSetup(db)
+ const r=await db.prepare(`INSERT OR IGNORE INTO rr_line(job,kind,ref,nonce,retry_id,created,updated)
+ SELECT ?,?,?,?,?,?,? WHERE ?='new' OR NOT EXISTS(SELECT 1 FROM rr_line WHERE kind='test' AND created>?)`)
+ .bind(kind+':'+ref,kind,ref,nonce,uid(),t,t,kind,t-300000).run()
+ if(!r.meta.changes)return false
+ try{
+  const url='https://huakathi.com/api/rr-line-receipt'
+  const opts={method:'POST',headers:{'X-RR-Wake':nonce},redirect:'error',signal:AbortSignal.timeout(6000)}
+  const res=await (env.HUAKATI?env.HUAKATI.fetch(url,opts):fetch(url,opts))
+  if(res.status!==202)console.warn('RR LINE deferred')
+ }catch{console.warn('RR LINE deferred')}
+ return true
+}
+async function lineStatus(db){
+ await lineSetup(db)
+ const [history,last,pending,backlog]=await db.batch([
+ db.prepare('SELECT kind,state,updated,reason,remaining,tries FROM rr_line ORDER BY updated DESC LIMIT 20'),
+ db.prepare("SELECT max(updated) t FROM rr_line WHERE state='sent'"),
+ db.prepare("SELECT count(*) n FROM rr_orders WHERE status='review' AND is_test=0"),
+ db.prepare("SELECT count(*) n FROM rr_line WHERE state IN ('queued','sending','retry')")])
+ return json({history:history.results,last:last.results[0].t,pending:pending.results[0].n,backlog:backlog.results[0].n})
+}
+async function dispatch(request,env,headers,ctx) {
  const url=new URL(request.url);const path=url.pathname.replace(/^\/api\/?/,'').replace(/\/$/,'');const method=request.method;
  if(path==='owner-start'||path==='owner-return')return ownerFlow(request,env,headers,path);
  if(!['GET','POST','PUT'].includes(method))fail(405,'ไม่รองรับวิธีเรียกนี้');
@@ -605,6 +635,12 @@ async function dispatch(request,env,headers) {
  if(path==='recover'&&method==='POST')return recover(request,env,headers);
  if(path.startsWith('admin/')) {
   await admin(request,env);await limit(request,env,'admin',120);
+  if(path==='admin/line'&&method==='GET')return lineStatus(env.DB)
+  if(path==='admin/line-test'&&method==='POST'){
+   if(url.origin!=='https://ruayruay.huakathi.com'||(await bodyJson(request)).confirm!==true)fail(403,'ต้องยืนยันการทดสอบ')
+   if(!await lineQueue(env,'test',uid()))fail(429,'เว้นระยะทดสอบอย่างน้อย 5 นาที')
+   return json({queued:true})
+  }
   if(path.startsWith('admin/living/')&&method==='PUT'){await admin(request,env);return installVariant(request,env,path.slice(13))}
   if(path==='admin/calendar'&&method==='GET'){
    const cfg=await settings(env);
@@ -813,6 +849,9 @@ async function dispatch(request,env,headers) {
     env.DB.prepare('INSERT INTO rr_receipts(id,order_id,object_key,sha256,mime,size_bytes,created_at) SELECT ?,id,?,?,?,?,? FROM rr_orders WHERE id=? AND status IN (?,?,?) AND COALESCE(receipt_id,?)=?').bind(receiptId,key,digest,mime,bytes.length,now(),id,'pending','review','rejected','',order.receipt_id||''),
     env.DB.prepare('UPDATE rr_orders SET receipt_id=?,status=?,rejection_reason=NULL WHERE id=? AND status IN (?,?,?) AND COALESCE(receipt_id,?)=? AND EXISTS(SELECT 1 FROM rr_receipts WHERE id=?)').bind(receiptId,'review',id,'pending','review','rejected','',order.receipt_id||'',receiptId)
    ]);if(r[0].meta.changes!==1||r[1].meta.changes!==1)fail(409,'รายการเปลี่ยนแล้ว กรุณาโหลดใหม่')}catch(e){await files(env).delete(key);if(e instanceof HttpError)throw e;fail(409,'หลักฐานซ้ำหรือรายการเปลี่ยนแล้ว')}
+   if(!order.is_test&&url.origin==='https://ruayruay.huakathi.com'){
+    try{ctx.waitUntil(lineQueue(env,'new',receiptId).catch(()=>console.warn('RR LINE queue failed')))}catch{}
+   }
    return json({ok:true,status:'review'});
   }
   if(action==='downloads'&&method==='POST') {
@@ -835,7 +874,7 @@ async function dispatch(request,env,headers) {
 }
 export async function onRequest(context) {
  const cookies=[];let response;
- try{response=await dispatch(context.request,context.env,cookies)}catch(e){response=json({error:e instanceof HttpError?e.message:'ระบบขัดข้องชั่วคราว กรุณาลองใหม่ภายหลัง'},e instanceof HttpError?e.status:503)}
+ try{response=await dispatch(context.request,context.env,cookies,context)}catch(e){response=json({error:e instanceof HttpError?e.message:'ระบบขัดข้องชั่วคราว กรุณาลองใหม่ภายหลัง'},e instanceof HttpError?e.status:503)}
  const h=new Headers(response.headers);h.set('Cache-Control','no-store, private');h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');h.set('Cross-Origin-Resource-Policy','same-origin');if(!h.has('Content-Security-Policy'))h.set('Content-Security-Policy',"default-src 'none'; frame-ancestors 'self'; sandbox");for(const value of cookies)h.append('Set-Cookie',value);
  return new Response(response.body,{status:response.status,headers:h});
 }
