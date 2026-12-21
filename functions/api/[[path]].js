@@ -193,7 +193,7 @@ async function dispatch(request,env,headers) {
   const availability=await requireLive(env,request);await limit(request,env,'new-order',12);const owner=await guest(request,env,headers,true);const b=await bodyJson(request);
   if(!Array.isArray(b.productIds)||b.productIds.length<1||b.productIds.length>50||b.productIds.some(id=>typeof id!=='string'||!validId(id)))fail(400,'รายการสินค้าไม่ถูกต้อง');
   if(typeof b.requestId!=='string'||!/^[-a-f0-9]{36}$/.test(b.requestId))fail(400,'รหัสคำขอไม่ถูกต้อง');
-  if(b.productIds.includes('rr-calendar-2570')&&!await bookReady(env))fail(409,'ปฏิทินยังไม่พร้อมรับชำระเงิน');const contact=manualDelivery(env)?contactDetails(b):null;
+  if(b.productIds.includes('rr-calendar-2570')&&!await bookReady(env))fail(409,'ปฏิทินยังไม่พร้อมรับชำระเงิน');if(!availability.isTest && b.productIds.some(id=>id!=='rr-calendar-2570'))fail(409,'เปิดรับเฉพาะปฏิทินรวยรวย 2570 กรุณานำสินค้าอื่นออกจากตะกร้า');const contact=manualDelivery(env)?contactDetails(b):null;
   const ids=[...new Set(b.productIds)].sort();const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();
   if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))!==JSON.stringify(ids))fail(409,'คำขอเดิมมีสินค้าไม่ตรงกัน');const view=await orderView(env,previous,its);if(contact&&JSON.stringify(contact)!==JSON.stringify(view.contact))fail(409,'ช่องทางรับไฟล์ต่างจากรายการเดิม กรุณาสร้างรายการใหม่');return json(view)}
   const products=(await env.DB.prepare('SELECT * FROM rr_products WHERE '+(manualDelivery(env)?'':'ready=1 AND original_key IS NOT NULL AND ')+'id IN ('+ids.map(()=>'?').join(',')+') ORDER BY id').bind(...ids).all()).results;
