@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://ruayruay.huakathi.com/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<url><loc>https://ruayruay.huakathi.com/</loc><lastmod>2026-12-21</lastmod><image:image><image:loc>https://ruayruay.huakathi.com/calendar2570/jan.webp</image:loc></image:image></url>
+<url><loc>https://ruayruay.huakathi.com/calendar-2570/</loc><lastmod>2026-12-21</lastmod><image:image><image:loc>https://ruayruay.huakathi.com/calendar2570/jan.webp</image:loc></image:image></url>
+<url><loc>https://ruayruay.huakathi.com/wallpaper/</loc><lastmod>2026-12-21</lastmod><image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-001.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-002.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-003.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-004.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D1-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D1-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D1-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D3-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D3-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D3-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D4-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D4-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D4-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D5-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D5-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D5-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D6-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D6-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D6-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D7-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D7-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D7-03.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D8-01.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D8-02.jpg</image:loc></image:image>
+<image:image><image:loc>https://ruayruay.huakathi.com/assets/previews/RR-D8-03.jpg</image:loc></image:image></url>
 </urlset>
