@@ -156,3 +156,14 @@ $('verifyWalls').onclick=async e=>{
  }
  try{await Promise.all([worker(),worker()])}finally{btn.disabled=false}
 };
+
+$('uploadLiving').onclick=async function(){
+ this.disabled=true;
+ const m=$('livingStatus');m.textContent='เลือกไฟล์ Living-2570.html ได้พร้อมกัน 3 รุ่น';
+ try{for(const f of $('livingFiles').files){
+ const key={MahaMongkol:'dragon',Desk:'desk',Memories:'memory'}[/^RuayRuay-(MahaMongkol|Desk|Memories)-Living-2570/.exec(f.name)?.[1]];
+ if(!key)throw Error('ตรวจชื่อไฟล์ '+f.name);
+ await api('living/'+key,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:f});
+ m.textContent+=' • พร้อมขาย '+f.name
+ }}catch(e){m.textContent+=' • '+e.message}finally{this.disabled=false}
+}

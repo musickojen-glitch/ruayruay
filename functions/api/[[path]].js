@@ -40,6 +40,33 @@ function sessionHeader(role,value,age) { return (role==='flow'?'__Host-rr_flow':
 function credentialsReady(env) { return typeof env.SESSION_SECRET==='string'&&env.SESSION_SECRET.length>=32; }
 function requireSetup(env) { if(!env.DB||(!manualDelivery(env)&&!env.FILES)||!credentialsReady(env))fail(503,'ร้านกำลังตั้งค่าระบบรับเงิน กรุณาลองใหม่ภายหลัง'); }
 async function settings(env) { const rows=await env.DB.prepare('SELECT key,value FROM rr_settings WHERE key NOT LIKE \'recover:%\'').all();return Object.fromEntries(rows.results.map(x=>[x.key,x.value])); }
+const editions={"dragon": {"title": "ปฏิทิน 2570 · มังกรทองมีชีวิต", "size": 2530502, "digest": "85a3f24c8bbb4dc5c50c243140aca77cf34f11cd1d810236eea68ce4903561b9"}, "desk": {"title": "ปฏิทิน 2570 · ตั้งโต๊ะมีชีวิต", "size": 3549391, "digest": "22cd27d4b79b885ace9a1368bc9bb4a22a0b7a20bbf6c392e1d8d1209f1b98a2"}, "memory": {"title": "ปฏิทิน 2570 · ความทรงจำ", "size": 3557767, "digest": "31f3bd2e9c564be86cf5eb3db157ba9ad8443e6c15338aa8e162c3f61cdbf831"}};
+function variant(key){
+ if(typeof key!=='string'||!Object.hasOwn(editions,key))fail(400,'ไม่พบรุ่นปฏิทิน');
+ return editions[key]
+}
+async function loadVariant(env,key){
+ const v=variant(key),data=new Uint8Array(v.size);
+ for(let i=0;i<v.size;i+=700000){
+  const part=await files(env).get('living/'+v.digest+'/'+i);
+  if(!part)fail(503,'ยังไม่ติดตั้งปฏิทินรุ่นนี้');
+  data.set(part.body,i);
+ }
+ if(await hash(data)!==v.digest)fail(503,'ไฟล์ปฏิทินไม่ครบ');
+ return new TextDecoder().decode(data)
+}
+async function installVariant(request,env,key){
+ const v=variant(key),bytes=await boundedBody(request,v.size);
+ if(!manualDelivery(env)||await hash(bytes)!==v.digest)fail(400,'ไฟล์ไม่ตรงกับรุ่นที่ตรวจแล้ว');
+ for(let i=0;i<v.size;i+=700000){
+ const chunk=bytes.slice(i,i+700000);
+ await env.DB.prepare('INSERT INTO rr_small_files(key,mime,size_bytes,data) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,size_bytes=excluded.size_bytes').bind('living/'+v.digest+'/'+i,'application/octet-stream',chunk.length,chunk.buffer).run()
+ }
+ await loadVariant(env,key);
+ await putSetting(env,'living:'+key,v.digest).run();
+ await audit(env,'installed_'+key,null);
+ return json({ok:true})
+}
 const BOOK='rr-calendar-2570';
 const edition='c285f3d13221d433a9b8bfd18c9793c9c4460c1bfd6c9d888fe89de803a7a62b';
 const qrTypes=new Map([
@@ -106,12 +133,14 @@ async function entitled(env,order){
 async function openBook(env,order,request){
  await entitled(env,order);
  if(order.is_test)await admin(request,env);
- return renderEdition(env,'calendar:'+order.id);
+ const [item]=await orderItems(env,order.id);
+ const key=item?.original_key;
+ return renderEdition(env,'calendar:'+order.id,key?.startsWith('living:')?key.slice(7):null);
 }
-async function renderEdition(env,scope){
- const source=await loadBook(env);
+async function renderEdition(env,scope,key){
+ const source=key?await loadVariant(env,key):await loadBook(env);
  const namespace=await hash(scope);
- const html=source.replace("ids.length===7?'trial':'owner'","ids.length===7?'trial':'"+namespace+"'");
+ const html=key?source.replaceAll("rr2570.","rr2570."+namespace+".").replace("ruayruay.memories.2570","ruayruay.memories.2570."+namespace):source.replace("ids.length===7?'trial':'owner'","ids.length===7?'trial':'"+namespace+"'");
  if(html===source)fail(503,'ไม่พบพื้นที่จัดเก็บเฉพาะผู้ซื้อ');
  return new Response(html.replace('ฉบับเจ้าของ • ยังไม่เปิดขาย','ฉบับพรีเมียม • 365 วัน'),{headers:{'Content-Type':'text/html;charset=UTF-8','X-Robots-Tag':'noindex,nofollow','Cross-Origin-Opener-Policy':'same-origin',
  'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'"}});
@@ -484,7 +513,7 @@ async function admin(request,env) { if(!await readSession(request,env,'admin'))f
 async function ownedOrder(request,env,id,headers) { const owner=await guest(request,env,headers);const order=await env.DB.prepare('SELECT * FROM rr_orders WHERE id=? AND owner_hash=?').bind(id,owner).first();if(!order)fail(404,'ไม่พบคำสั่งซื้อ');return order; }
 function safeOrder(order,items) { return {id:order.id,isTest:!!order.is_test,totalSatang:order.total_satang,status:order.status,createdAt:order.created_at,expiresAt:order.expires_at,hasReceipt:!!order.receipt_id,rejectionReason:order.rejection_reason||'',items:items.map(x=>({id:x.product_id,title:x.title,priceSatang:x.unit_price_satang}))}; }
 async function orderView(env,order,items) {
- const result=safeOrder(order,items);result.deliveryMode=items.every(x=>x.original_key==='manual')?'manual':'automatic';
+ const result=safeOrder(order,items);result.deliveryMode=items.every(x=>x.original_key==='manual'||x.original_key?.startsWith('living:'))?'manual':'automatic';
  if(result.deliveryMode==='manual'){result.contact=await env.DB.prepare('SELECT method,value FROM rr_contacts WHERE order_id=?').bind(order.id).first();result.fulfillment=await env.DB.prepare('SELECT sent_at AS sentAt,note FROM rr_fulfillments WHERE order_id=?').bind(order.id).first()}
  if(result.deliveryMode==='manual'&&order.status==='paid')result.driveLinks=(await env.DB.prepare('SELECT product_id AS productId,url FROM rr_drive_deliveries WHERE order_id=? ORDER BY product_id').bind(order.id).all()).results;
  if(order.status==='paid'&&manualDelivery(env)&&items.length&&items.every(i=>originals.has(i.product_id))){
@@ -549,7 +578,7 @@ async function dispatch(request,env,headers) {
  if(method!=='GET'&&request.headers.get('Origin')!==url.origin)fail(403,'กรุณาทำรายการจากเว็บไซต์ร้านเท่านั้น');
  if(path==='config'&&method==='GET') {
   if(!env.DB||(!manualDelivery(env)&&!env.FILES)||!credentialsReady(env))return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านยังไม่เปิดรับชำระเงินจริง'});
-  try{const l=await checkoutAvailability(env,request);return json({autoWallIds:[...originals.keys()].filter(id=>installed(l.settings,id)),calendarPriceSatang:(await env.DB.prepare('SELECT price_satang FROM rr_products WHERE id=?').bind(BOOK).first())?.price_satang,wallpaperIds:l.enabled?await availableWalls(env,l.settings):[],calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
+  try{const l=await checkoutAvailability(env,request);return json({autoWallIds:[...originals.keys()].filter(id=>installed(l.settings,id)),variants:Object.keys(editions).filter(k=>l.settings['living:'+k]===editions[k].digest),calendarPriceSatang:(await env.DB.prepare('SELECT price_satang FROM rr_products WHERE id=?').bind(BOOK).first())?.price_satang,wallpaperIds:l.enabled?await availableWalls(env,l.settings):[],calendarReady:l.enabled&&await bookReady(env),enabled:l.enabled,deliveryMode:manualDelivery(env)?'manual':'automatic',mode:l.isTest?'owner-test':l.enabled?'manual':'closed',recipient:l.enabled?l.settings.payment_recipient:undefined,message:l.isTest?'ทดสอบส่วนตัวของเจ้าของร้าน ยังไม่เปิดขายต่อสาธารณะ':l.enabled?'ร้านตรวจเงินเข้าด้วยตนเองก่อนส่งไฟล์':'ร้านยังไม่เปิดรับชำระเงินจริง'})}catch{return json({enabled:false,mode:'setup',deliveryMode:manualDelivery(env)?'manual':'automatic',message:'ร้านกำลังเตรียมระบบรับเงิน'})}
  }
  requireSetup(env);
  if(path==='admin/logout'&&method==='POST'){
@@ -561,6 +590,7 @@ async function dispatch(request,env,headers) {
  if(path==='recover'&&method==='POST')return recover(request,env,headers);
  if(path.startsWith('admin/')) {
   await admin(request,env);await limit(request,env,'admin',120);
+  if(path.startsWith('admin/living/')&&method==='PUT'){await admin(request,env);return installVariant(request,env,path.slice(13))}
   if(path==='admin/calendar'&&method==='GET'){
    const cfg=await settings(env);
    if(!await prepared(env,cfg))fail(409,'สินค้าไม่พร้อม');
@@ -703,20 +733,27 @@ async function dispatch(request,env,headers) {
   const availability=await requireLive(env,request);await limit(request,env,'new-order',12);const owner=await guest(request,env,headers,true);const b=await bodyJson(request);
   if(!Array.isArray(b.productIds)||!b.productIds.length||b.productIds.length>wallpapers.size||new Set(b.productIds).size!==b.productIds.length)fail(400,'ตรวจสอบรายการสินค้า');
   const calendar=b.productIds.includes(BOOK);
+  const choice=b.variant??'classic';
+  const chosen=choice==='classic'?null:variant(choice);
+  if(chosen){
+   if(!calendar||availability.settings['living:'+choice]!==chosen.digest||b.quotedSatang!==16800)fail(409,'รุ่นนี้ยังไม่พร้อมจำหน่าย');
+   await loadVariant(env,choice);
+  }
+  const matches=its=>!calendar||(its[0]?.original_key?.startsWith('living:')?its[0].original_key.slice(7):'classic')===choice;
   if(calendar&&b.productIds.length!==1)fail(400,'แยกสั่งปฏิทินและวอลเปเปอร์');
   if(!calendar&&(!manualDelivery(env)||b.productIds.some(id=>!wallpapers.has(id)||availability.settings['wall:'+id]!=='on')))fail(400,'บางภาพยังไม่เปิดขาย');
   if(typeof b.requestId!=='string'||!/^[-a-f0-9]{36}$/.test(b.requestId))fail(400,'รหัสคำขอไม่ถูกต้อง');
   if((calendar&&!await bookReady(env))||b.contact?.method!=='email')fail(409,'กรุณาตรวจสินค้าและใช้อีเมลสำหรับรับสินค้า');
   const contact=contactDetails(b);
   const ids=[...new Set(b.productIds)].sort();const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();
-  if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))!==JSON.stringify(ids))fail(409,'คำขอเดิมมีสินค้าไม่ตรงกัน');const view=await orderView(env,previous,its);if(contact&&JSON.stringify(contact)!==JSON.stringify(view.contact))fail(409,'ช่องทางรับไฟล์ต่างจากรายการเดิม กรุณาสร้างรายการใหม่');return json(view)}
+  if(previous){const its=await orderItems(env,previous.id);if(!matches(its))fail(409,'รุ่นไม่ตรงกับคำสั่งซื้อเดิม');if(JSON.stringify(its.map(x=>x.product_id))!==JSON.stringify(ids))fail(409,'คำขอเดิมมีสินค้าไม่ตรงกัน');const view=await orderView(env,previous,its);if(contact&&JSON.stringify(contact)!==JSON.stringify(view.contact))fail(409,'ช่องทางรับไฟล์ต่างจากรายการเดิม กรุณาสร้างรายการใหม่');return json(view)}
   const products=(await env.DB.prepare('SELECT * FROM rr_products WHERE '+(manualDelivery(env)?'':'ready=1 AND original_key IS NOT NULL AND ')+'id IN ('+ids.map(()=>'?').join(',')+') ORDER BY id').bind(...ids).all()).results;
   if(!calendar&&products.some(p=>p.price_satang!==900))fail(409,"ราคาวอลเปเปอร์ไม่ตรง 9 บาท");
   if(products.some(p=>p.id==='rr-calendar-2570'&&(!p.ready||![9900,16800].includes(p.price_satang))))fail(409,'กรุณาตรวจสอบราคาปฏิทิน');if(products.length!==ids.length)fail(409,'บางภาพยังไม่พร้อมส่ง กรุณาเลือกภาพอื่น');
   if(!manualDelivery(env))for(const p of products)if(!await env.FILES.head(p.original_key))fail(503,'ไฟล์สินค้าบางภาพยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
   if(calendar&&(b.quotedSatang??9900)!==products[0].price_satang)fail(409,'ราคาปฏิทินเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่และตรวจยอดก่อนสั่งซื้อ');
   const id=uid(),time=now(),total=products.reduce((sum,p)=>sum+p.price_satang,0);const order={id,owner_hash:owner,total_satang:total,status:'pending',created_at:time,expires_at:time+86400000,is_test:availability.isTest?1:0};
-  try{await env.DB.batch([env.DB.prepare('INSERT INTO rr_orders(id,owner_hash,request_id,total_satang,status,created_at,expires_at,is_test) VALUES (?,?,?,?,?,?,?,?)').bind(id,owner,b.requestId,total,'pending',time,order.expires_at,order.is_test),...products.map(p=>env.DB.prepare('INSERT INTO rr_order_items(order_id,product_id,title,unit_price_satang,original_key) VALUES (?,?,?,?,?)').bind(id,p.id,p.title,p.price_satang,manualDelivery(env)?'manual':p.original_key)),...(contact?[env.DB.prepare('INSERT INTO rr_contacts(order_id,method,value) VALUES (?,?,?)').bind(id,contact.method,contact.value)]:[])])}catch{const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();if(previous){const its=await orderItems(env,previous.id);if(JSON.stringify(its.map(x=>x.product_id))===JSON.stringify(ids)){const view=await orderView(env,previous,its);if(!contact||JSON.stringify(contact)===JSON.stringify(view.contact))return json(view)}}fail(409,'กรุณาลองสร้างคำสั่งซื้อใหม่')}
+  try{await env.DB.batch([env.DB.prepare('INSERT INTO rr_orders(id,owner_hash,request_id,total_satang,status,created_at,expires_at,is_test) VALUES (?,?,?,?,?,?,?,?)').bind(id,owner,b.requestId,total,'pending',time,order.expires_at,order.is_test),...products.map(p=>env.DB.prepare('INSERT INTO rr_order_items(order_id,product_id,title,unit_price_satang,original_key) VALUES (?,?,?,?,?)').bind(id,p.id,chosen?chosen.title:p.title,p.price_satang,chosen?'living:'+choice:manualDelivery(env)?'manual':p.original_key)),...(contact?[env.DB.prepare('INSERT INTO rr_contacts(order_id,method,value) VALUES (?,?,?)').bind(id,contact.method,contact.value)]:[])])}catch{const previous=await env.DB.prepare('SELECT * FROM rr_orders WHERE owner_hash=? AND request_id=?').bind(owner,b.requestId).first();if(previous){const its=await orderItems(env,previous.id);if(!matches(its))fail(409,'รุ่นไม่ตรงกับคำสั่งซื้อเดิม');if(JSON.stringify(its.map(x=>x.product_id))===JSON.stringify(ids)){const view=await orderView(env,previous,its);if(!contact||JSON.stringify(contact)===JSON.stringify(view.contact))return json(view)}}fail(409,'กรุณาลองสร้างคำสั่งซื้อใหม่')}
   return json(await orderView(env,order,await orderItems(env,id)),201);
  }
  const wallGet=path.match(/^orders\/([a-f0-9-]+)\/wall4k\/([A-Z0-9-]+)$/);
