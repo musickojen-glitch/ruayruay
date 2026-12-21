@@ -3,7 +3,12 @@ const $=id=>document.getElementById(id),money=n=>(n/100).toLocaleString('th-TH',
 let loadedWalls=new Set();
 let recipient='',current=null,uploadBusy=false;
 function message(text,error=false){$('globalMessage').textContent=text;$('globalMessage').className='status'+(error?' error':'')}
-async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const data=await r.json().catch(()=>{throw Error('HTTP '+r.status+' '+r.statusText)});if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
+async function api(path,options={}){const r=await fetch('/api/admin/'+path,{credentials:'same-origin',...options});const text=await r.text();let data;
+ try{data=JSON.parse(text)}catch{
+  const title=text.match(/<title[^>]*>([^<]{1,130})/i)?.[1]||'';
+  const code=text.match(/\b1[01]\d{2}\b/g)?.slice(0,3).join(' ')||'';
+  throw Error('HTTP '+r.status+' '+title+' '+code)
+ }if(!r.ok){if(r.status===401){$('loginPanel').hidden=false;$('adminPanel').hidden=true}throw Error(data.error||'ทำรายการไม่สำเร็จ')}return data}
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function element(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 async function loadSetup(){const s=await api('status');renderWalls(s);loadedWalls=new Set(s.installedIds||[]);$('autoCount').textContent='ไฟล์ 4K พร้อมดาวน์โหลดอัตโนมัติ '+loadedWalls.size+' / 46 ภาพ';$('launch168').hidden=!!s.launched168||!s.enabled;$('loginPanel').hidden=true;$('adminPanel').hidden=false;$('setupStatus').textContent=s.enabled?'เปิดรับชำระเงินจริง · ร้านตรวจเงินเข้าด้วยตนเอง':'ยังปิดรับชำระเงินจริง';$('originalUploadPanel').hidden=s.deliveryMode==='manual';const book=s.products.find(p=>p.id==='rr-calendar-2570');recipient=s.recipient||'';$('readyCount').textContent=book?.ready&&book.price_satang===16800?'ปฏิทิน 2570 · 168 บาท':'รอติดตั้งปฏิทินเลขไทย หรือราคาไม่ตรง 168 บาท';$('testCheckout').disabled=!s.prepared;$('recipientName').textContent='ชื่อผู้รับที่ต้องตรวจสอบ: '+s.recipient;$('adminQr').hidden=!s.hasQr;if(s.hasQr)$('adminQr').src='/api/admin/payment-qr?v='+Date.now();$('enableSales').disabled=!s.environmentAllowsLive||!s.prepared;if(!s.environmentAllowsLive)$('setupStatus').textContent+=' · รอเปิด LIVE_CHECKOUT_ENABLED หลังทดสอบครบ';}
@@ -137,4 +142,17 @@ $('importWalls').onclick=async e=>{
   progress.textContent='เสร็จแล้ว '+loadedWalls.size+' / 46 ภาพ '+errors.join(' · ');
   await loadSetup();
  }finally{button.disabled=false}
+};
+
+$('verifyWalls').onclick=async e=>{
+ const btn=e.currentTarget;btn.disabled=true;
+ const queue=Array.from(loadedWalls),errors=[];let n=0;
+ async function worker(){
+  while(queue.length&&errors.length<2){
+   const id=queue.shift();
+   try{await api('verify4k/'+id);n++}catch(err){errors.push(id+' '+err.message)}
+   $('wallProgress').textContent='อ่านกลับ '+n+' / '+loadedWalls.size+' '+errors.join(' · ');
+  }
+ }
+ try{await Promise.all([worker(),worker()])}finally{btn.disabled=false}
 };
