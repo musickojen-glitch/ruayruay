@@ -7,7 +7,7 @@ const contexts=[null, ["ตอนใกล้รุ่ง", "รุ่งเช�
  select.value=j?val:'';panel.hidden=!j;panel.replaceChildren();if(!j)return;
  const [ctx,label,hint,question]=contexts[j],[title,theme,work,money,love,ask,subject]=JSON.parse(panel.dataset.story);
  const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;panel.append(e);return e};
- el('small','อ่านตามบริบท · '+label);el('h2',title+' '+ctx);
+ el('small','อ่านตามบริบท · '+label);el('h2',title+' '+ctx);const full=document.querySelector('a[data-case="'+val+'"]');if(full){const a=el('a','อ่านบทความฉบับละเอียดในหน้าแยก');a.href=full.getAttribute('href');}
  el('p',hint);
  const related=[ask,ask,love,love,work,money,ask,ask,work,ask,ask,ask,love,love,ask,money,love,love,work][j-1];
  el('p','เมื่ออ่านภาพ'+subject+'ในมุม'+theme+' ลองพิจารณาเรื่องนี้ด้วย — '+related+ (related===ask?'?':''));
