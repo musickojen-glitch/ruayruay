@@ -4,3 +4,4 @@ Disallow: /api/
 Disallow: /admin
 Disallow: /checkout
 Sitemap: https://ruayruay.huakathi.com/sitemap.xml
+Sitemap: https://ruayruay.huakathi.com/sitemap-dream.xml

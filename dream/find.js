@@ -1,0 +1,4 @@
+const box=document.querySelector('#find'),groups=[...document.querySelectorAll('main section')];
+function filterDream(){let terms=box.value.replace(/^ฝัน(ว่า|เห็น)?/,'').trim().split(/ +/);let total=0;
+groups.forEach((g,i)=>{let n=0;g.querySelectorAll('a').forEach(a=>{a.hidden=!terms.every(t=>a.textContent.includes(t)||g.querySelector('h2').textContent.includes(t));if(!a.hidden)n++});g.hidden=!n;document.querySelectorAll('.chips a')[i].hidden=!n;total+=n});document.querySelector('#count').textContent=total?total+' เรื่อง':'ลองใช้คำสั้นลง เช่น งู หรือ รถ'}
+box.oninput=filterDream;window.addEventListener('pageshow',filterDream);
